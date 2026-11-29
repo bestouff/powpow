@@ -1,5 +1,5 @@
-use anyhow::Result;
-use std::env;
+use anyhow::{Context, Result};
+use std::{env, net::IpAddr};
 
 const DEFAULT_ADDRESS: &str = "127.0.0.1:3000";
 
@@ -9,6 +9,7 @@ pub struct AppConfig {
     pub webcam: crate::webcam::config::WebcamConfig,
     pub public_base_url: reqwest::Url,
     pub listen_address: String,
+    pub trusted_proxy_ips: Vec<IpAddr>,
     pub database_url: String,
     pub helloasso_client_id: String,
     pub helloasso_client_secret: String,
@@ -52,6 +53,9 @@ impl AppConfig {
                 &env::var("PUBLIC_BASE_URL").unwrap_or_else(|_| "http://localhost:3000".into()),
             )?,
             listen_address: env::var("LISTEN_ADDRESS").unwrap_or(DEFAULT_ADDRESS.into()),
+            trusted_proxy_ips: parse_proxy_ips(
+                &env::var("TRUSTED_PROXY_IPS").unwrap_or_else(|_| "127.0.0.1,::1".into()),
+            )?,
             database_url,
             helloasso_client_id: env::var("HELLOASSO_CLIENT_ID")
                 .map_err(|_| anyhow::anyhow!("HELLOASSO_CLIENT_ID must be set"))?,
@@ -92,6 +96,19 @@ impl AppConfig {
     }
 }
 
+fn parse_proxy_ips(value: &str) -> Result<Vec<IpAddr>> {
+    value
+        .split(',')
+        .filter(|ip| !ip.trim().is_empty())
+        .map(|ip| {
+            ip.trim()
+                .parse::<IpAddr>()
+                .map(|ip| ip.to_canonical())
+                .with_context(|| format!("TRUSTED_PROXY_IPS contains an invalid IP address: {ip}"))
+        })
+        .collect()
+}
+
 fn parse_public_url(value: &str) -> Result<reqwest::Url> {
     let mut url = reqwest::Url::parse(value)?;
     anyhow::ensure!(
@@ -110,6 +127,22 @@ fn parse_public_url(value: &str) -> Result<reqwest::Url> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn trusted_proxy_configuration_requires_exact_ip_addresses() {
+        assert_eq!(
+            parse_proxy_ips("127.0.0.1, ::1, ::ffff:192.0.2.1").unwrap(),
+            vec![
+                "127.0.0.1".parse::<IpAddr>().unwrap(),
+                "::1".parse().unwrap(),
+                "192.0.2.1".parse().unwrap()
+            ]
+        );
+        assert_eq!(parse_proxy_ips("").unwrap(), Vec::<IpAddr>::new());
+        for invalid in ["localhost", "0.0.0.0/0", "192.0.2.1:1234"] {
+            assert!(parse_proxy_ips(invalid).is_err());
+        }
+    }
 
     #[test]
     fn public_links_preserve_deployment_path() {

@@ -1,6 +1,6 @@
 use axum::{
     Json,
-    extract::{Form, Query, State},
+    extract::{ConnectInfo, Form, Query, State},
     http::{HeaderMap, HeaderValue, StatusCode, header},
     response::{IntoResponse, Redirect, Response},
 };
@@ -199,14 +199,32 @@ pub async fn confirm_login(
 
 pub async fn api_search_staff(
     State(state): State<AppState>,
+    ConnectInfo(peer): ConnectInfo<std::net::SocketAddr>,
+    headers: HeaderMap,
     Query(params): Query<StaffSearchQuery>,
-) -> impl IntoResponse {
+) -> Response {
+    let ip = crate::rate_limit::client_ip(peer.ip(), &headers, &state.config.trusted_proxy_ips);
+    if let Err(rejection) = state.search_limits.check(ip) {
+        let (wait, reason) = match rejection {
+            crate::rate_limit::SearchRejection::Client(wait) => (wait, "client"),
+            crate::rate_limit::SearchRejection::Shared(wait) => (wait, "shared"),
+        };
+        let seconds = (wait.as_secs() + u64::from(wait.subsec_nanos() > 0)).max(1);
+        return private_login_response((
+            StatusCode::TOO_MANY_REQUESTS,
+            [(header::RETRY_AFTER, seconds.to_string())],
+            Json(
+                serde_json::json!({"error": format!("Trop de recherches. Réessayez dans {seconds} s."), "reason": reason}),
+            ),
+        ));
+    }
     let q = params.q.unwrap_or_default();
-    if q.len() < 4 {
-        return Json(serde_json::json!([]));
+    let q = q.trim();
+    if !(4..=100).contains(&q.chars().count()) {
+        return private_login_response(Json(serde_json::json!([])));
     }
 
-    match database::search_staff_by_name(&state.db, &q).await {
+    private_login_response(match database::search_staff_by_name(&state.db, q).await {
         Ok(staff_list) => {
             let results: Vec<serde_json::Value> = staff_list
                 .iter()
@@ -218,13 +236,17 @@ pub async fn api_search_staff(
                     })
                 })
                 .collect();
-            Json(serde_json::json!(results))
+            Json(serde_json::json!(results)).into_response()
         }
         Err(e) => {
             error!("Error searching staff: {}", e);
-            Json(serde_json::json!([]))
+            (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                Json(serde_json::json!({"error": "Erreur de recherche"})),
+            )
+                .into_response()
         }
-    }
+    })
 }
 
 #[derive(Debug, Deserialize)]

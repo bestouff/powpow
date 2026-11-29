@@ -122,7 +122,8 @@ pub struct AppState {
     pub forecast: forecast::Cache,
     pub webcam: webcam::Store,
     pub webcam_sun: webcam::sun::Cache,
-    pub mail_limits: std::sync::Arc<rate_limit::MailLimits>,
+    pub mail_limits: std::sync::Arc<rate_limit::RateLimits>,
+    pub search_limits: std::sync::Arc<rate_limit::SearchLimits>,
     pub db: PgPool,
     pub helloasso_client: HelloAssoClient,
     pub mailchimp_client: MailchimpClient,
@@ -420,6 +421,7 @@ async fn main() -> anyhow::Result<()> {
         webcam,
         webcam_sun: webcam::sun::Cache::default(),
         mail_limits: std::sync::Arc::default(),
+        search_limits: std::sync::Arc::default(),
         db,
         helloasso_client,
         mailchimp_client,
@@ -475,7 +477,7 @@ async fn main() -> anyhow::Result<()> {
     let listener = tokio::net::TcpListener::bind(&listen_address).await?;
     info!("Server running on {listen_address}");
     tokio::select! {
-        result = axum::serve(listener, app).into_future() => result?,
+        result = axum::serve(listener, app.into_make_service_with_connect_info::<std::net::SocketAddr>()).into_future() => result?,
         result = async {
             match ftps {
                 Some(server) => server.run().await,

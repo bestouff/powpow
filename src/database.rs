@@ -1942,18 +1942,19 @@ pub async fn update_staff_email_preferences(
     Ok(staff)
 }
 
-/// Search staff by name (`first_name` + `last_name`) using unaccent for accent-insensitive matching
+/// Search staff names for a literal, accent-insensitive substring.
 pub async fn search_staff_by_name(pool: &PgPool, query: &str) -> Result<Vec<Staff>> {
-    let pattern = format!("%{}%", query.trim().to_lowercase());
+    // Accent folding can remove characters, so recheck the effective length in SQL.
     let staff = sqlx::query_as::<_, Staff>(
         r"
         SELECT * FROM staff
-        WHERE unaccent(LOWER(first_name || ' ' || last_name)) LIKE unaccent($1)
+        WHERE char_length(unaccent($1)) >= 4
+          AND strpos(LOWER(unaccent(first_name || ' ' || last_name)), LOWER(unaccent($1))) > 0
         ORDER BY last_name, first_name
         LIMIT 10
         ",
     )
-    .bind(&pattern)
+    .bind(query.trim().to_lowercase())
     .fetch_all(pool)
     .await?;
 

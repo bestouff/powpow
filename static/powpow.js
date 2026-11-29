@@ -2148,6 +2148,49 @@ function initCalendarEditor(prefix) {
 }
 
 // --- Block 14: Login page ---
+function createStaffSearch(prefix) {
+  var retryAt = 0;
+  var sharedLimit = false;
+  function cooldownError() {
+    var seconds = Math.max(1, Math.ceil((retryAt - Date.now()) / 1000));
+    var unit = seconds >= 86400 ? [86400, "jour"] : seconds >= 3600 ? [3600, "heure"] : seconds >= 60 ? [60, "minute"] : [1, "seconde"];
+    var count = Math.ceil(seconds / unit[0]);
+    var wait = count + " " + unit[1] + (count > 1 ? "s" : "");
+    var message = sharedLimit
+      ? "La recherche est temporairement très sollicitée."
+      : "Trop de recherches de noms. Pour respecter la vie privée des bénévoles, merci de ne pas multiplier les recherches pour parcourir ou collecter leurs noms. Insister pendant le blocage peut le prolonger jusqu’à une semaine.";
+    var error = new Error(message + " Réessayez dans " + wait + ".");
+    error.rateLimited = true;
+    return error;
+  }
+  return async function (q) {
+    if (Date.now() < retryAt) throw cooldownError();
+    var response = await fetch(prefix + "/api/staff/search?q=" + encodeURIComponent(q));
+    if (response.status === 429) {
+      var seconds = Number(response.headers.get("Retry-After"));
+      if (!Number.isFinite(seconds) || seconds <= 0) seconds = 60;
+      var data = await response.json().catch(function () { return {}; });
+      var until = Date.now() + seconds * 1000;
+      if (until >= retryAt) {
+        retryAt = until;
+        sharedLimit = data.reason === "shared";
+      }
+      throw cooldownError();
+    }
+    if (!response.ok) throw new Error("Erreur de recherche. Réessayez plus tard.");
+    return response.json();
+  };
+}
+
+function showStaffSearchError(panel, error) {
+  var message = document.createElement("p");
+  message.className = error.rateLimited ? "notification is-warning is-light mb-0" : "panel-block";
+  message.setAttribute("role", "alert");
+  message.textContent = error.message || "Erreur de recherche";
+  panel.replaceChildren(message);
+  panel.style.display = "block";
+}
+
 function initLoginPage(prefix) {
   var input = document.getElementById("search-input");
   if (!input) return;
@@ -2162,6 +2205,7 @@ function initLoginPage(prefix) {
   var debounceTimer = null;
   var selectedStaff = null;
   var searchNumber = 0;
+  var searchStaff = createStaffSearch(prefix);
 
   input.addEventListener("input", function () {
     clearTimeout(debounceTimer);
@@ -2178,10 +2222,7 @@ function initLoginPage(prefix) {
       return;
     }
     debounceTimer = setTimeout(function () {
-      fetch(prefix + "/api/staff/search?q=" + encodeURIComponent(q))
-        .then(function (r) {
-          return r.json();
-        })
+      searchStaff(q)
         .then(function (data) {
           if (currentSearch !== searchNumber) return;
           panel.innerHTML = "";
@@ -2213,10 +2254,10 @@ function initLoginPage(prefix) {
           panel.style.display = "block";
           document.dispatchEvent(new Event("powpow:login-results"));
         })
-        .catch(function () {
+        .catch(function (error) {
           if (currentSearch !== searchNumber) return;
-          panel.innerHTML = '<p class="panel-block">Erreur de recherche</p>';
-          panel.style.display = "block";
+          showStaffSearchError(panel, error);
+          document.dispatchEvent(new Event("powpow:login-results"));
         });
     }, 300);
   });
@@ -2271,6 +2312,7 @@ function initQualificationsPage(prefix) {
   var selectedBox = document.getElementById("sq-staff-selected");
   var selectedName = document.getElementById("sq-staff-selected-name");
   var debounceTimer = null;
+  var searchStaff = createStaffSearch(prefix);
 
   input.addEventListener("input", function () {
     clearTimeout(debounceTimer);
@@ -2283,10 +2325,7 @@ function initQualificationsPage(prefix) {
       return;
     }
     debounceTimer = setTimeout(function () {
-      fetch(prefix + "/api/staff/search?q=" + encodeURIComponent(q))
-        .then(function (r) {
-          return r.json();
-        })
+      searchStaff(q)
         .then(function (data) {
           panel.innerHTML = "";
           if (data.length === 0) {
@@ -2310,10 +2349,7 @@ function initQualificationsPage(prefix) {
           }
           panel.style.display = "block";
         })
-        .catch(function () {
-          panel.innerHTML = '<p class="panel-block">Erreur de recherche</p>';
-          panel.style.display = "block";
-        });
+        .catch(function (error) { showStaffSearchError(panel, error); });
     }, 300);
   });
 }
@@ -2383,6 +2419,7 @@ function initPhotoPage(prefix) {
   var createError = document.getElementById("create-staff-error");
   var uploadBtn = document.getElementById("upload-btn");
   var debounceTimer = null;
+  var searchStaff = createStaffSearch(prefix);
 
   function selectStaff(id, name) {
     hiddenInput.value = id;
@@ -2413,10 +2450,7 @@ function initPhotoPage(prefix) {
     if (q.length < 4) return;
 
     debounceTimer = setTimeout(function () {
-      fetch(prefix + "/api/staff/search?q=" + encodeURIComponent(q))
-        .then(function (r) {
-          return r.json();
-        })
+      searchStaff(q)
         .then(function (data) {
           resultsPanel.innerHTML = "";
           if (data.length === 0) {
@@ -2448,11 +2482,7 @@ function initPhotoPage(prefix) {
           resultsPanel.appendChild(createLink);
           resultsPanel.style.display = "block";
         })
-        .catch(function () {
-          resultsPanel.innerHTML =
-            '<p class="panel-block">Erreur de recherche</p>';
-          resultsPanel.style.display = "block";
-        });
+        .catch(function (error) { showStaffSearchError(resultsPanel, error); });
     }, 300);
   });
 

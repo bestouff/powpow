@@ -5,6 +5,7 @@ use axum::{
 };
 use tower::ServiceExt;
 
+mod staff_search_tests;
 mod webcam_export_tests;
 
 async fn response_text(response: Response) -> anyhow::Result<String> {
@@ -1851,6 +1852,7 @@ fn state(db: PgPool) -> AppState {
         },
         public_base_url: "https://station.example/powpow/".parse().unwrap(),
         listen_address: String::new(),
+        trusted_proxy_ips: vec!["127.0.0.1".parse().unwrap(), "::1".parse().unwrap()],
         database_url: String::new(),
         helloasso_client_id: String::new(),
         helloasso_client_secret: String::new(),
@@ -1909,6 +1911,7 @@ fn state(db: PgPool) -> AppState {
         mailchimp_sync_progress: std::sync::Arc::default(),
         mailchimp_sync_pending: std::sync::Arc::default(),
         mail_limits: std::sync::Arc::default(),
+        search_limits: std::sync::Arc::default(),
     }
 }
 

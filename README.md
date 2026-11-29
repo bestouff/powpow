@@ -137,6 +137,40 @@ Failed requests are logged and retried next cycle. Collection archives future
 observations while PowPow runs; it does not backfill downtime. To apply migrations
 and import once without starting the web server, run `powpow --sync-meteo`.
 
+### Login name-search limits
+
+`/api/staff/search` counts requests per client IP for each server-local calendar
+day. The 10th request starts a one-hour ban, the 15th a 24-hour ban, and the 20th
+a seven-day ban; those requests return no names. Requests during a ban also count
+toward the next threshold. Each threshold triggers once per day, so subsequent
+requests do not continually restart the same ban. Daily counts reset at midnight;
+active bans continue until their expiry and are never shortened by a new day.
+
+The shared cap is 300 requests per minute across all clients in one server
+process. Requests rejected by this shared cap do not increase a client's daily
+count. IPv6 addresses in the same /64 share a client quota. Limits apply before
+database access, including direct API requests and authenticated requests.
+Counters and bans use bounded, in-memory storage; restarting the server clears
+them.
+
+Excess requests receive HTTP 429 with `Retry-After`. The search fields show a
+highlighted French warning discouraging repeated searches to browse or collect
+volunteers' names, explain that further attempts can extend the ban, give the
+remaining wait in seconds, minutes, hours, or days, and pause requests until that
+delay expires. The shared cap instead shows a temporary server-busy message.
+Responses use
+`Cache-Control: no-store`. Queries require 4–100 trimmed Unicode characters
+(at least four after accent folding), treat SQL wildcards literally, and return
+at most ten names.
+
+`TRUSTED_PROXY_IPS` lists the exact, comma-separated proxy IPs allowed to supply
+`X-Forwarded-For` (default: `127.0.0.1,::1`, for local Apache/nginx). Set it empty
+for direct access, or set the actual proxy addresses when using containers or a
+remote proxy. Each trusted proxy must append the address of its connecting peer
+or replace the header with that address. The app walks the chain from right to
+left and stops at the first untrusted address; client-supplied prefixes cannot
+select a fresh quota.
+
 ### Volunteer welcome guide
 
 Clicking **Se connecter** starts a short French guide for anonymous visitors on
@@ -545,7 +579,7 @@ src/
   personal_email.rs # Shared typed mail delivery
   public_http.rs   # Public-only, size-limited RSS downloads
   qualifications.rs # Qualification date validation and checked expiry
-  rate_limit.rs    # Bounded mail request limits
+  rate_limit.rs    # Bounded mail and name-search limits, trusted proxy addresses
   http_tests.rs    # Regression tests against the assembled router
   routes/          # Axum route handlers
   templates/       # Maud HTML templates

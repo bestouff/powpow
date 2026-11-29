@@ -25,6 +25,7 @@ services:
       - "127.0.0.1:3000:3000"
     environment:
       LISTEN_ADDRESS: 0.0.0.0:3000
+      TRUSTED_PROXY_IPS: ${TRUSTED_PROXY_IPS-127.0.0.1,::1}
       PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-http://localhost:3000}
       DATABASE_URL: postgresql://postgres:${DEV_POSTGRES_PASSWORD:?Set DEV_POSTGRES_PASSWORD in .env}@postgres:5432/aghil
       HELLOASSO_CLIENT_ID: ${HELLOASSO_CLIENT_ID}
