@@ -1,12 +1,15 @@
 use chrono::{DateTime, Datelike, Utc};
 use sqlx::{FromRow, PgConnection, PgPool, Row};
-use std::collections::{BTreeMap, BTreeSet};
+use std::{
+    cmp::Reverse,
+    collections::{BTreeMap, BTreeSet},
+};
 use uuid::Uuid;
 
 use crate::{
     auto_import::{Identity, Source},
     manual_import::{
-        Action, Candidate, Context, HistoryEntry, ImportRequest, StaffFields, matches,
+        Action, Candidate, Context, HistoryEntry, ImportRequest, StaffFields, matches, search_rank,
     },
     models::{Cash, Membership},
 };
@@ -271,27 +274,40 @@ pub async fn search(
         let entries = history.remove(&id).unwrap_or_default();
         let historical = entries
             .iter()
-            .find(|entry| matches(&entry.identity, context, query))
+            .filter(|entry| matches(&entry.identity, context, query))
+            .max_by_key(|entry| search_rank(&entry.identity, context, query))
             .map(|entry| &entry.identity);
         if !matches(&current, context, query) && historical.is_none() {
             continue;
         }
-        candidates.push(Candidate {
-            id,
-            fields,
-            updated_at: row.get("updated_at"),
-            last_membership_date: row.get("last_membership_date"),
-            latest_season: row.get("latest_season"),
-            paid_for_season: row.get("paid_for_season"),
-            historical_name: historical
-                .filter(|old| {
-                    old.first_name != current.first_name || old.last_name != current.last_name
-                })
-                .map(|old| format!("{} {}", old.first_name, old.last_name)),
-            history: entries,
-        });
+        let mut rank = search_rank(&current, context, query);
+        if let Some(old) = historical {
+            rank = rank.max(search_rank(old, context, query));
+        }
+        candidates.push((
+            rank,
+            Candidate {
+                id,
+                fields,
+                updated_at: row.get("updated_at"),
+                last_membership_date: row.get("last_membership_date"),
+                latest_season: row.get("latest_season"),
+                paid_for_season: row.get("paid_for_season"),
+                historical_name: historical
+                    .filter(|old| {
+                        old.first_name != current.first_name || old.last_name != current.last_name
+                    })
+                    .map(|old| format!("{} {}", old.first_name, old.last_name)),
+                history: entries,
+            },
+        ));
     }
-    Ok(candidates)
+    // Stable sorting preserves alphabetical order and UUID order for equal scores.
+    candidates.sort_by_key(|(rank, _)| Reverse(*rank));
+    Ok(candidates
+        .into_iter()
+        .map(|(_, candidate)| candidate)
+        .collect())
 }
 
 pub async fn submit(
@@ -501,6 +517,7 @@ mod tests {
             assert_eq!(ctx.season, 2027);
             assert!(matches!(submit(&pool, Source::HelloAsso(3), request(None, ctx.fields.clone()), &admin).await, Err(Error::IdentityConflict { id, .. }) if id == child.id));
             let defaults = search(&pool, &ctx, "").await?;
+            assert_eq!(defaults.first().unwrap().id, child.id);
             assert!(defaults.iter().any(|candidate| candidate.id == child.id));
             assert!(defaults.iter().any(|candidate| candidate.id == mother.id));
             let historical = search(&pool, &ctx, "Titouan Lakama").await?;
@@ -552,6 +569,33 @@ mod tests {
             let audit: serde_json::Value = serde_json::from_str(&audit)?;
             assert_eq!(audit["before"]["first_name"], "Anne Celine");
             assert_eq!(audit["after"]["first_name"], "Titouan");
+
+            // Exact duplicate names must precede partial names, typos, and shared contacts.
+            let accented = Uuid::new_v4();
+            let unaccented = Uuid::new_v4();
+            let typo = Uuid::new_v4();
+            sqlx::query("INSERT INTO staff (id,first_name,last_name,email,phone) VALUES
+                ($1,'Annaïg','Morel-Maître','annaig@example.org','0612345678'),
+                ($2,'Annaïg','Morel-Maitre','annaig@example.org','0612345678'),
+                ($3,'Annaïg','Morel-Maire','annaig@example.org','0612345678'),
+                (gen_random_uuid(),'Annaïg','Aubert','annaig@example.org','0612345678'),
+                (gen_random_uuid(),'Anaïs','Morel-Maitre','annaig@example.org','0612345678'),
+                (gen_random_uuid(),'Jean','Aubert','annaig@example.org','0612345678')")
+                .bind(accented).bind(unaccented).bind(typo).execute(&pool).await?;
+            let context = Context {
+                fields: StaffFields {
+                    first_name: "annaïg".into(), last_name: "Morel-Maître".into(),
+                    email: "annaig@example.org".into(), phone: "+33 6 12 34 56 78".into(),
+                    ..Default::default()
+                },
+                ..ctx
+            };
+            for query in ["", "annaig", "annaïg Morel-Maître", "Morel-Maitre Annaig", "annaig@example.org", "0612345678"] {
+                let results = search(&pool, &context, query).await?;
+                let first_two: BTreeSet<_> = results.iter().take(2).map(|candidate| candidate.id).collect();
+                assert_eq!(first_two, BTreeSet::from([accented, unaccented]), "query={query}");
+                assert_eq!(results[2].id, typo, "query={query}");
+            }
             Ok::<_, anyhow::Error>(())
         }.await;
         sqlx::query(sqlx::AssertSqlSafe(format!("DROP SCHEMA {schema} CASCADE")))

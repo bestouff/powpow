@@ -79,7 +79,7 @@ pub fn manual_import_page(context: &Context, prefix: &str) -> Markup {
                                 button #manual-import-clear .button.is-light type="button" aria-label="Effacer la recherche" title="Effacer et réinitialiser la recherche" disabled { "×" }
                             }
                         }
-                        p .help { "Sans recherche, les correspondances de l'adhésion sont affichées. La recherche inclut les noms des anciennes adhésions." }
+                        p .help { "Les correspondances les plus proches sont affichées en premier. Sans recherche, elles sont comparées à l'adhésion. La recherche inclut les noms des anciennes adhésions." }
                     }
                     p #manual-import-search-error .notification.is-danger.is-hidden role="alert" {}
                     div #manual-import-results aria-live="polite" {}

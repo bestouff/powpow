@@ -127,9 +127,13 @@ fn rough(value: &str, query: &str) -> bool {
     if value.len().abs_diff(query.len()) > 2 || query.chars().count() < 3 {
         return false;
     }
-    let right: Vec<_> = query.chars().collect();
+    edit_distance(&value, &query) <= 2
+}
+
+fn edit_distance(left: &str, right: &str) -> usize {
+    let right: Vec<_> = right.chars().collect();
     let mut row: Vec<_> = (0..=right.len()).collect();
-    for (i, c) in value.chars().enumerate() {
+    for (i, c) in left.chars().enumerate() {
         let mut next = vec![i + 1];
         for (j, other) in right.iter().enumerate() {
             next.push(
@@ -140,7 +144,7 @@ fn rough(value: &str, query: &str) -> bool {
         }
         row = next;
     }
-    row[right.len()] <= 2
+    row[right.len()]
 }
 
 fn name_query(first: &str, last: &str, query: &str) -> bool {
@@ -182,6 +186,57 @@ pub fn matches(identity: &Identity, context: &Context, query: &str) -> bool {
     let phone = normalize_phone(&identity.phone);
     let local = phone.strip_prefix("33").map(|number| format!("0{number}"));
     phone.contains(&digits) || local.is_some_and(|local| local.contains(&digits))
+}
+
+fn similarity(left: &str, right: &str) -> usize {
+    if left.is_empty() || right.is_empty() {
+        return 0;
+    }
+    let length = left.chars().count().max(right.chars().count());
+    1000 * (length - edit_distance(left, right)) / length
+}
+
+/// Rank the typed query first, then the beneficiary's name, then shared contacts.
+/// Larger scores rank first; accents, spacing, and hyphens do not affect names.
+pub fn search_rank(identity: &Identity, context: &Context, query: &str) -> (usize, usize, usize) {
+    let first = normalize_name(&identity.first_name);
+    let last = normalize_name(&identity.last_name);
+    let name_score = similarity(&first, &normalize_name(&context.fields.first_name))
+        + similarity(&last, &normalize_name(&context.fields.last_name));
+    let email = identity.email.trim().to_lowercase();
+    let phone = normalize_phone(&identity.phone);
+    let contacts =
+        usize::from(
+            !email.is_empty()
+                && [&context.fields.email, &context.payer_email]
+                    .iter()
+                    .any(|other| email == other.trim().to_lowercase()),
+        ) + usize::from(!phone.is_empty() && phone == normalize_phone(&context.fields.phone));
+    let query = query.trim();
+    if query.is_empty() {
+        return (0, name_score, contacts);
+    }
+    let name_query = normalize_name(query);
+    let mut query_score = [
+        &first,
+        &last,
+        &format!("{first}{last}"),
+        &format!("{last}{first}"),
+    ]
+    .into_iter()
+    .map(|name| similarity(name, &name_query))
+    .max()
+    .unwrap_or_default()
+    .max(similarity(&email, &query.to_lowercase()));
+    if !query.chars().any(char::is_alphabetic) {
+        let digits: String = query.chars().filter(char::is_ascii_digit).collect();
+        query_score = query_score.max(similarity(&phone, &digits));
+        if let Some(number) = phone.strip_prefix("33") {
+            query_score = query_score.max(similarity(&format!("0{number}"), &digits));
+        }
+        query_score = query_score.max(similarity(&phone, &normalize_phone(query)));
+    }
+    (query_score, name_score, contacts)
 }
 
 #[cfg(test)]
