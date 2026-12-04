@@ -151,7 +151,7 @@ pub async fn latest(State(state): State<AppState>, Query(query): Query<CameraQue
         [(header::CACHE_CONTROL, "no-store")],
         Json(serde_json::json!({
             "image": query.camera.as_deref().map_or_else(|| state.webcam.latest(), |camera| state.webcam.latest_for(camera)),
-            "weather_revision": reading.as_ref().map(MeteoReading::revision).unwrap_or_default(),
+            "weather_revision": reading.as_ref().map_or_else(String::new, MeteoReading::revision),
         })),
     ).into_response()
 }

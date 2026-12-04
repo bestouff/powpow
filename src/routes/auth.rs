@@ -443,5 +443,5 @@ pub async fn logout(
     cookie.set_secure(true);
     cookie.set_max_age(time::Duration::ZERO);
     let updated_jar = jar.remove(cookie);
-    (updated_jar, Redirect::to(&format!("{}/", prefix)))
+    (updated_jar, Redirect::to(&format!("{prefix}/")))
 }

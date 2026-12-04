@@ -2,6 +2,7 @@ use super::*;
 use axum::{
     body::{Body, to_bytes},
     http::Request,
+    response::IntoResponse,
 };
 use tower::ServiceExt;
 
@@ -1727,50 +1728,58 @@ async fn whatsapp_groups_follow_profile_pole_subscriptions(pool: PgPool) -> anyh
         .await?;
     let subscribed = database::create_pole(
         &state.db,
-        "Buvette & accueil",
-        "buvette",
-        "mug-hot",
-        true,
-        false,
-        0,
-        0,
-        Some("https://chat.whatsapp.com/AbCdEfGhIjKlMnOpQrStUv"),
+        &database::PoleSettings {
+            name: "Buvette & accueil",
+            slug: "buvette",
+            icon: "mug-hot",
+            needs_validation: true,
+            default_nightly: false,
+            opening_day_typical_needed: 0,
+            opening_day_minimal_needed: 0,
+            whatsapp_group_url: Some("https://chat.whatsapp.com/AbCdEfGhIjKlMnOpQrStUv"),
+        },
     )
     .await?;
     database::create_pole(
         &state.db,
-        "Pistes",
-        "pistes",
-        "snowflake",
-        false,
-        false,
-        0,
-        0,
-        Some("https://chat.whatsapp.com/ZyXwVuTsRqPoNmLkJiHgFe"),
+        &database::PoleSettings {
+            name: "Pistes",
+            slug: "pistes",
+            icon: "snowflake",
+            needs_validation: false,
+            default_nightly: false,
+            opening_day_typical_needed: 0,
+            opening_day_minimal_needed: 0,
+            whatsapp_group_url: Some("https://chat.whatsapp.com/ZyXwVuTsRqPoNmLkJiHgFe"),
+        },
     )
     .await?;
     let no_group = database::create_pole(
         &state.db,
-        "Location",
-        "location",
-        "person-skiing",
-        false,
-        false,
-        0,
-        0,
-        None,
+        &database::PoleSettings {
+            name: "Location",
+            slug: "location",
+            icon: "person-skiing",
+            needs_validation: false,
+            default_nightly: false,
+            opening_day_typical_needed: 0,
+            opening_day_minimal_needed: 0,
+            whatsapp_group_url: None,
+        },
     )
     .await?;
     let shared_group = database::create_pole(
         &state.db,
-        "Renfort buvette",
-        "renfort-buvette",
-        "mug-hot",
-        false,
-        false,
-        0,
-        0,
-        subscribed.whatsapp_group_url.as_deref(),
+        &database::PoleSettings {
+            name: "Renfort buvette",
+            slug: "renfort-buvette",
+            icon: "mug-hot",
+            needs_validation: false,
+            default_nightly: false,
+            opening_day_typical_needed: 0,
+            opening_day_minimal_needed: 0,
+            whatsapp_group_url: subscribed.whatsapp_group_url.as_deref(),
+        },
     )
     .await?;
     // Interest in a pôle is enough, including roles awaiting validation.

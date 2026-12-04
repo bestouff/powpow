@@ -253,7 +253,7 @@ pub async fn audit_page_handler(
     let offset = (current_page - 1) * page_size;
 
     let total = database::count_audit(&state.db).await.unwrap_or(0);
-    let total_pages = ((total as f64) / (page_size as f64)).ceil() as i64;
+    let total_pages = total / page_size + i64::from(total % page_size != 0);
 
     let mut entries = database::get_audit_log_paginated(&state.db, page_size, offset)
         .await
@@ -412,7 +412,7 @@ pub async fn backup_database(
             "backup token",
         ) {
             Ok(name) => (name, None),
-            Err(resp) => return resp,
+            Err(resp) => return resp.into_response(),
         }
     };
 
@@ -425,7 +425,7 @@ pub async fn backup_database(
     )
     .await;
     let timestamp = chrono::Utc::now().format("%Y%m%d_%H%M%S");
-    let filename = format!("powpow_backup_{}.sql", timestamp);
+    let filename = format!("powpow_backup_{timestamp}.sql");
 
     match database::backup_all_tables(&state.db).await {
         Ok(sql) => Response::builder()
@@ -433,7 +433,7 @@ pub async fn backup_database(
             .header(header::CONTENT_TYPE, "application/sql")
             .header(
                 header::CONTENT_DISPOSITION,
-                format!("attachment; filename=\"{}\"", filename),
+                format!("attachment; filename=\"{filename}\""),
             )
             .body(Body::from(sql))
             .unwrap(),
@@ -443,8 +443,7 @@ pub async fn backup_database(
                 .status(StatusCode::INTERNAL_SERVER_ERROR)
                 .header(header::CONTENT_TYPE, "text/html; charset=utf-8")
                 .body(Body::from(format!(
-                    "<h1>Erreur</h1><p>Impossible de créer la sauvegarde: {}</p><p><a href=\"/\">Retour</a></p>",
-                    e
+                    "<h1>Erreur</h1><p>Impossible de créer la sauvegarde: {e}</p><p><a href=\"/\">Retour</a></p>"
                 )))
                 .unwrap()
         }
@@ -489,7 +488,7 @@ pub async fn restore_database(
                     return templates::restore_result(
                         &prefix,
                         false,
-                        &format!("Erreur de lecture du fichier: {}", e),
+                        &format!("Erreur de lecture du fichier: {e}"),
                     );
                 }
             }
@@ -524,7 +523,7 @@ pub async fn restore_database(
         }
         Err(e) => {
             error!("Database restore failed: {}", e);
-            templates::restore_result(&prefix, false, &format!("Erreur de restauration: {}", e))
+            templates::restore_result(&prefix, false, &format!("Erreur de restauration: {e}"))
         }
     }
 }

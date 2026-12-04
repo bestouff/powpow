@@ -4,7 +4,7 @@ use chrono::Datelike;
 use maud::{Markup, html};
 
 pub fn cash_list(
-    cash_payments: Vec<(Cash, Option<uuid::Uuid>)>,
+    cash_payments: &[(Cash, Option<uuid::Uuid>)],
     current_season: i16,
     prefix: &str,
 ) -> Markup {
@@ -58,16 +58,16 @@ pub fn cash_list(
                                 }
                             }
                             tbody {
-                                @for (cash, staff_id) in &cash_payments {
+                                @for (cash, staff_id) in cash_payments {
                                     @let full_name = format!("{} {}", capitalize_words(&cash.first_name), capitalize_words(&cash.last_name));
                                     @let email = cash.email.as_deref().unwrap_or("\u{2014}");
                                     @let phone = cash.phone.as_deref().map_or_else(|| "\u{2014}".to_string(), format_phone_international);
                                     @let date = cash.date.format("%d/%m/%Y").to_string();
-                                    @let season: i16 = if cash.date.month() >= 6 { cash.date.year() as i16 + 1 } else { cash.date.year() as i16 };
+                                    @let season = cash.date.year() + i32::from(cash.date.month() >= 6);
                                     @let amount = format!("{}€", cash.amount);
                                     @let (type_label, type_class) = if cash.is_membership { ("Adhésion", "is-primary") } else { ("Autre", "is-info") };
                                     @let (method_label, method_icon) = if cash.payment_method == "check" { ("Chèque", "fa-money-check") } else { ("Espèces", "fa-coins") };
-                                    @let season_tag_class = if season == current_season { "is-primary" } else { "is-light" };
+                                    @let season_tag_class = if season == i32::from(current_season) { "is-primary" } else { "is-light" };
                                     tr {
                                         td { strong { (full_name) } }
                                         td { (email) }

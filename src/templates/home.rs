@@ -1,4 +1,4 @@
-use super::{NavKind, page_with_footer};
+use super::{NavKind, PageMarkup, page_with_footer};
 use crate::{
     models::{ContentMap, Equipment, EquipmentStatus, EquipmentType, NewsRow},
     webcam::Frame,
@@ -6,7 +6,7 @@ use crate::{
 use chrono::Datelike;
 use maud::{Markup, PreEscaped, html};
 
-#[allow(clippy::too_many_arguments, clippy::too_many_lines)]
+#[allow(clippy::too_many_arguments)]
 pub fn index(
     prefix: &str,
     equipments: &[Equipment],
@@ -26,11 +26,11 @@ pub fn index(
     // Split equipments into slopes and ski tows
     let slopes: Vec<&Equipment> = equipments
         .iter()
-        .filter(|e| e.equipment_type == EquipmentType::SkiSlope)
+        .filter(|e| e.kind == EquipmentType::SkiSlope)
         .collect();
     let tows: Vec<&Equipment> = equipments
         .iter()
-        .filter(|e| e.equipment_type == EquipmentType::SkiTow)
+        .filter(|e| e.kind == EquipmentType::SkiTow)
         .collect();
 
     let open_slopes = slopes
@@ -499,9 +499,11 @@ pub fn index(
         prefix,
         &nav_kind,
         "",
-        extra_head,
-        content,
-        html! {},
+        &PageMarkup {
+            head: extra_head,
+            body: content,
+            scripts: html! {},
+        },
         Some(contents),
     )
 }

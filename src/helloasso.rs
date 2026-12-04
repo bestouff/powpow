@@ -128,7 +128,7 @@ impl HelloAssoClient {
 
         if !response.status().is_success() {
             let error_text = response.text().await?;
-            return Err(anyhow!("Failed to get access token: {}", error_text));
+            return Err(anyhow!("Failed to get access token: {error_text}"));
         }
 
         let token_response: HelloAssoTokenResponse = response.json().await?;
@@ -167,7 +167,7 @@ impl HelloAssoClient {
         if !response.status().is_success() {
             let error_text = response.text().await?;
             warn!("Failed to refresh token: {}", error_text);
-            return Err(anyhow!("Failed to refresh token: {}", error_text));
+            return Err(anyhow!("Failed to refresh token: {error_text}"));
         }
 
         let token_response: HelloAssoTokenResponse = response.json().await?;
@@ -221,7 +221,7 @@ impl HelloAssoClient {
             let response = self
                 .client
                 .get(&url)
-                .header("Authorization", format!("Bearer {}", access_token))
+                .header("Authorization", format!("Bearer {access_token}"))
                 .query(&query_params)
                 .send()
                 .await?;
@@ -235,9 +235,7 @@ impl HelloAssoClient {
                     status, response_text
                 );
                 return Err(anyhow!(
-                    "Failed to fetch orders (status {}): {}",
-                    status,
-                    response_text
+                    "Failed to fetch orders (status {status}): {response_text}"
                 ));
             }
 
@@ -255,7 +253,7 @@ impl HelloAssoClient {
                             "Failed to parse orders response. Error: {}. Response body: {}",
                             e, response_text
                         );
-                        return Err(anyhow!("Failed to parse orders response: {}", e));
+                        return Err(anyhow!("Failed to parse orders response: {e}"));
                     }
                 };
 

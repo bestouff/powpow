@@ -1,5 +1,52 @@
 use super::*;
 
+#[sqlx::test]
+#[ignore = "requires DATABASE_URL pointing to PostgreSQL"]
+async fn imports_reject_out_of_range_seasons(pool: PgPool) -> Result<()> {
+    let cash = create_cash_payment(
+        &pool,
+        &NewCashPayment {
+            first_name: "Future",
+            last_name: "Member",
+            email: Some("future@example.org"),
+            phone: None,
+            date: chrono::NaiveDate::from_ymd_opt(32_767, 6, 1).unwrap(),
+            amount: 20,
+            is_membership: true,
+            payment_method: "cash",
+        },
+    )
+    .await?;
+    sqlx::query("INSERT INTO memberships (helloasso_order_id, helloasso_item_id, beneficiary_first_name, beneficiary_last_name, email, item_type, amount, order_date, source_state) VALUES (1, 1, 'Future', 'Member', 'future@example.org', 'Membership', 2000, '32767-06-01 12:00:00+00', 'Processed')")
+        .execute(&pool).await?;
+
+    let mut connection = pool.acquire().await?;
+    for source in [
+        crate::auto_import::Source::Cash(cash.id),
+        crate::auto_import::Source::HelloAsso(1),
+    ] {
+        assert!(matches!(
+            manual_import::context(&mut connection, source).await,
+            Err(manual_import::Error::Invalid(_))
+        ));
+    }
+    let (_, records) = auto_import::load_catalog(&mut connection).await?;
+    assert_eq!(records.len(), 2);
+    assert!(records.iter().all(|record| record.input.season.is_none()));
+    drop(connection);
+
+    let summary = auto_import::auto_import_pending(&pool).await?;
+    assert_eq!(summary.imported, 0);
+    assert_eq!(summary.reviews.len(), 2);
+    assert_eq!(
+        sqlx::query_scalar::<_, i64>("SELECT count(*) FROM payments")
+            .fetch_one(&pool)
+            .await?,
+        0
+    );
+    Ok(())
+}
+
 async fn staff(pool: &PgPool) -> Result<Staff> {
     Ok(sqlx::query_as("INSERT INTO staff (first_name, last_name, email, comment) VALUES ('Test', 'Member', 'old@example.org', '') RETURNING *")
         .fetch_one(pool).await?)

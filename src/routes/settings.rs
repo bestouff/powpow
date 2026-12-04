@@ -90,14 +90,16 @@ pub async fn api_create_pole(
 
     match database::create_pole(
         &state.db,
-        name,
-        slug,
-        payload.icon.trim(),
-        payload.needs_validation,
-        payload.default_nightly,
-        payload.opening_day_typical_needed,
-        payload.opening_day_minimal_needed,
-        whatsapp_group_url.as_deref(),
+        &database::PoleSettings {
+            name,
+            slug,
+            icon: payload.icon.trim(),
+            needs_validation: payload.needs_validation,
+            default_nightly: payload.default_nightly,
+            opening_day_typical_needed: payload.opening_day_typical_needed,
+            opening_day_minimal_needed: payload.opening_day_minimal_needed,
+            whatsapp_group_url: whatsapp_group_url.as_deref(),
+        },
     )
     .await
     {
@@ -163,14 +165,16 @@ pub async fn api_update_pole(
     match database::update_pole(
         &state.db,
         id,
-        name,
-        slug,
-        payload.icon.trim(),
-        payload.needs_validation,
-        payload.default_nightly,
-        payload.opening_day_typical_needed,
-        payload.opening_day_minimal_needed,
-        whatsapp_group_url.as_deref(),
+        &database::PoleSettings {
+            name,
+            slug,
+            icon: payload.icon.trim(),
+            needs_validation: payload.needs_validation,
+            default_nightly: payload.default_nightly,
+            opening_day_typical_needed: payload.opening_day_typical_needed,
+            opening_day_minimal_needed: payload.opening_day_minimal_needed,
+            whatsapp_group_url: whatsapp_group_url.as_deref(),
+        },
     )
     .await
     {

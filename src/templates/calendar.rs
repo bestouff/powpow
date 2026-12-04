@@ -3,6 +3,7 @@ use crate::models::{Need, PlannedStaff, Pole, Staff};
 use chrono::Datelike;
 use maud::{Markup, PreEscaped, html};
 use std::collections::HashMap;
+use std::fmt::Write as _;
 
 struct StaffingStyle {
     cell: &'static str,
@@ -82,11 +83,7 @@ struct PoleJs<'a> {
     default_nightly: bool,
 }
 
-#[allow(
-    clippy::too_many_arguments,
-    clippy::cast_possible_truncation,
-    clippy::cast_possible_wrap
-)]
+#[allow(clippy::too_many_arguments)]
 pub fn calendar(
     pole: &Pole,
     needs: &[Need],
@@ -109,12 +106,18 @@ pub fn calendar(
             let filled_first = staff_list
                 .iter()
                 .filter(|s| presence.get(&(need.id, s.id)).is_some_and(|(f, _)| *f))
-                .count() as i64;
+                .count();
             let filled_second = staff_list
                 .iter()
                 .filter(|s| presence.get(&(need.id, s.id)).is_some_and(|(_, s)| *s))
-                .count() as i64;
-            (need.id, (filled_first, filled_second))
+                .count();
+            (
+                need.id,
+                (
+                    i64::try_from(filled_first).expect("staff count fits i64"),
+                    i64::try_from(filled_second).expect("staff count fits i64"),
+                ),
+            )
         })
         .collect();
 
@@ -360,16 +363,16 @@ pub fn render_upcoming_week_email(upcoming: &[(chrono::NaiveDate, String, i16, i
             .collect();
 
         if missing_parts.is_empty() {
-            out.push_str(&format!(
-                "<p>\u{2713} <strong>{}</strong> — complet</p>\n",
-                date_str
-            ));
+            writeln!(out, "<p>\u{2713} <strong>{date_str}</strong> — complet</p>")
+                .expect("writing to a String cannot fail");
         } else {
-            out.push_str(&format!(
-                "<p>\u{26A0} <strong>{}</strong> — il manque {}</p>\n",
+            writeln!(
+                out,
+                "<p>\u{26A0} <strong>{}</strong> — il manque {}</p>",
                 date_str,
                 missing_parts.join(", "),
-            ));
+            )
+            .expect("writing to a String cannot fail");
         }
     };
 

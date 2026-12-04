@@ -40,7 +40,7 @@ pub async fn list_cash(
                 other => other,
             });
 
-            templates::cash_list(payments_with_status, current_season, &prefix)
+            templates::cash_list(&payments_with_status, current_season, &prefix)
         }
         Err(e) => {
             error!("Error fetching cash payments: {}", e);
@@ -87,14 +87,16 @@ pub async fn create_cash(
 
     match database::create_cash_payment(
         &state.db,
-        &form.first_name,
-        &form.last_name,
-        email,
-        phone,
-        date,
-        form.amount,
-        is_membership,
-        &form.payment_method,
+        &database::NewCashPayment {
+            first_name: &form.first_name,
+            last_name: &form.last_name,
+            email,
+            phone,
+            date,
+            amount: form.amount,
+            is_membership,
+            payment_method: &form.payment_method,
+        },
     )
     .await
     {

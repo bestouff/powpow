@@ -163,7 +163,7 @@ fn weather_condition(code: Option<u8>) -> (&'static str, &'static str) {
 fn equipment_status(equipments: &[Equipment], kind: EquipmentType) -> Markup {
     let equipments: Vec<_> = equipments
         .iter()
-        .filter(|equipment| equipment.equipment_type == kind)
+        .filter(|equipment| equipment.kind == kind)
         .collect();
     let open = equipments
         .iter()

@@ -657,8 +657,7 @@ pub async fn api_upsert_need(
                 .await
                 .ok()
                 .flatten()
-                .map(|a| a.name)
-                .unwrap_or_default();
+                .map_or_else(String::new, |a| a.name);
             let _ = database::insert_audit(
                 &state.db,
                 Some(chief.id),
@@ -737,8 +736,7 @@ pub async fn api_delete_need(
                     .await
                     .ok()
                     .flatten()
-                    .map(|a| a.name)
-                    .unwrap_or_default();
+                    .map_or_else(String::new, |a| a.name);
                 let _ = database::insert_audit(
                     &state.db,
                     Some(chief.id),

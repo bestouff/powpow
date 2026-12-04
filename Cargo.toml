@@ -24,7 +24,6 @@ tracing = "0.1.44"
 tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }
 anyhow = "1.0.104"
 thiserror = "2.0.21"
-config = "0.15.27"
 dotenvy = "0.15.7"
 serde_urlencoded = "0.7.1"
 maud = { version = "0.27.0", features = ["axum"] }
@@ -71,5 +70,4 @@ mp4 = "0.14"
 [dev-dependencies]
 kamadak-exif = "0.6.2"
 tower = { version = "0.5.3", features = ["util"] }
-tokio-test = "0.4.6"
 lopdf = { version = "0.47", default-features = false }

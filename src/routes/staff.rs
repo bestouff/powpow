@@ -93,7 +93,7 @@ pub async fn list_staff(
     });
 
     templates::staff_list(
-        staff_list,
+        &staff_list,
         &poles,
         &roles,
         &qualifications,
@@ -129,10 +129,10 @@ pub async fn view_person(
         .get(crate::auth::SESSION_COOKIE)
         .and_then(|c| c.value().parse::<uuid::Uuid>().ok())
     else {
-        return Redirect::to(&format!("{}/login", prefix)).into_response();
+        return Redirect::to(&format!("{prefix}/login")).into_response();
     };
     let Ok(Some(viewer)) = database::get_session_staff(&state.db, viewer_id).await else {
-        return Redirect::to(&format!("{}/login", prefix)).into_response();
+        return Redirect::to(&format!("{prefix}/login")).into_response();
     };
     match database::has_current_membership(&state.db, viewer.id).await {
         Ok(true) => {}
@@ -257,8 +257,7 @@ pub async fn view_person(
                     icon: "fa-ticket-alt",
                     color: "danger",
                     html: format!(
-                        r#"<a href="{}/online"><strong>{}</strong> adhésion(s) HelloAsso à importer</a>"#,
-                        prefix, unimported_ha,
+                        r#"<a href="{prefix}/online"><strong>{unimported_ha}</strong> adhésion(s) HelloAsso à importer</a>"#,
                     ),
                 });
             }
@@ -267,8 +266,7 @@ pub async fn view_person(
                     icon: "fa-money-bill-wave",
                     color: "danger",
                     html: format!(
-                        r#"<a href="{}/cash"><strong>{}</strong> paiement(s) espèces/chèques à importer</a>"#,
-                        prefix, unimported_cash,
+                        r#"<a href="{prefix}/cash"><strong>{unimported_cash}</strong> paiement(s) espèces/chèques à importer</a>"#,
                     ),
                 });
             }
@@ -545,14 +543,13 @@ pub async fn toggle_role(
                     .await
                     .ok()
                     .flatten()
-                    .map(|a| a.name)
-                    .unwrap_or_default();
+                    .map_or_else(String::new, |a| a.name);
                 let _ = database::insert_audit(
                     &state.db,
                     Some(me.id),
                     &format!("{} {}", me.first_name, me.last_name),
                     "Suppression rôle",
-                    &format!("staff={} pôle={}", staff_id, pole_name),
+                    &format!("staff={staff_id} pôle={pole_name}"),
                 )
                 .await;
                 return (StatusCode::OK, Json(serde_json::json!({"success": true})));
@@ -584,14 +581,13 @@ pub async fn toggle_role(
                     .await
                     .ok()
                     .flatten()
-                    .map(|a| a.name)
-                    .unwrap_or_default();
+                    .map_or_else(String::new, |a| a.name);
                 let mut parts = Vec::new();
                 if let Some(v) = payload.validated {
-                    parts.push(format!("validated={}", v));
+                    parts.push(format!("validated={v}"));
                 }
                 if let Some(c) = payload.chief {
-                    parts.push(format!("chief={}", c));
+                    parts.push(format!("chief={c}"));
                 }
                 let _ = database::insert_audit(
                     &state.db,
@@ -798,10 +794,7 @@ pub async fn do_unimport(
                 Some(admin.id),
                 &format!("{} {}", admin.first_name, admin.last_name),
                 "Annulation adhésion",
-                &format!(
-                    "{} — saison {} (payment {})",
-                    staff_name, season, payment_id
-                ),
+                &format!("{staff_name} — saison {season} (payment {payment_id})"),
             )
             .await;
             Redirect::to(&format!("{prefix}/person/{id}")).into_response()
@@ -835,7 +828,7 @@ pub async fn update_comment(
                 Some(admin.id),
                 &format!("{} {}", admin.first_name, admin.last_name),
                 "Modification commentaire",
-                &format!("staff={}", staff_id),
+                &format!("staff={staff_id}"),
             )
             .await;
             (StatusCode::OK, Json(serde_json::json!({"success": true})))
@@ -1006,8 +999,7 @@ pub async fn api_create_staff_minimal(
     let email = payload
         .email
         .as_deref()
-        .map(|e| e.trim().to_lowercase())
-        .unwrap_or_default();
+        .map_or_else(String::new, |e| e.trim().to_lowercase());
     let phone = payload
         .phone
         .as_deref()

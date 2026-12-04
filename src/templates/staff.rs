@@ -73,7 +73,7 @@ fn staff_filter_label(icon: &str, label: &str, filter: &str) -> Markup {
 
 #[allow(clippy::too_many_arguments)]
 pub fn staff_list(
-    staff_with_seasons: Vec<(Staff, Option<i16>)>,
+    staff_with_seasons: &[(Staff, Option<i16>)],
     poles: &[Pole],
     roles: &[Role],
     qualifications: &[Qualification],
@@ -165,7 +165,7 @@ pub fn staff_list(
                                 }
                             }
                             tbody {
-                                @for (staff, latest_season) in &staff_with_seasons {
+                                @for (staff, latest_season) in staff_with_seasons {
                                     @let (season_tag_class, season_display) = match latest_season {
                                         Some(s) if *s == current_season => ("is-success", s.to_string()),
                                         Some(s) => ("is-danger", s.to_string()),
@@ -983,7 +983,7 @@ pub fn person_detail(
                                 || "\u{2014}".to_string(),
                                 |a| {
                                     if entry.source == "helloasso" {
-                                        format!("{:.2}\u{20ac}", a as f32 / 100.0)
+                                        format!("{:.2}\u{20ac}", f64::from(a) / 100.0)
                                     } else {
                                         format!("{a}\u{20ac}")
                                     }
@@ -1125,7 +1125,7 @@ pub fn person_detail(
         @if can_manage_qualifs {
             script {
                 (maud::PreEscaped(format!(r#"(function() {{
-    const PREFIX = "{}";
+    const PREFIX = "{p}";
     const STAFF_ID = "{}";
     const CAN_MANAGE_STAFF = {};
     const CONFIRM_CHANGES = {};
@@ -1185,13 +1185,13 @@ pub fn person_detail(
             else {{ const e = await res.json(); alert(e.error || 'Erreur'); }}
         }});
     }});
-}})();"#, p, staff.id, is_admin || manages_person, !is_self)))
+}})();"#, staff.id, is_admin || manages_person, !is_self)))
             }
         }
         @if is_admin && !payment_history.is_empty() {
             script {
                 (maud::PreEscaped(format!(r#"(function() {{
-    const PREFIX = "{}";
+    const PREFIX = "{p}";
     const modal = document.getElementById('unimport-modal');
     const form = document.getElementById('unimport-form');
     const loading = document.getElementById('unimport-loading');
@@ -1267,7 +1267,7 @@ pub fn person_detail(
     document.addEventListener('keydown', function(e) {{
         if (e.key === 'Escape') closeUnimportModal();
     }});
-}})();"#, p)))
+}})();"#)))
             }
         }
         @if is_god && !is_self {

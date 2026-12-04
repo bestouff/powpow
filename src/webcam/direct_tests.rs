@@ -204,7 +204,7 @@ async fn size_limits_apply_to_content_length_and_chunked_responses() -> Result<(
     let app = Router::new()
         .route(
             "/length",
-            get(|| async { vec![0u8; MAX_IMAGE_BYTES as usize + 1] }),
+            get(|| async { vec![0u8; usize::try_from(MAX_IMAGE_BYTES).unwrap() + 1] }),
         )
         .route(
             "/chunked",

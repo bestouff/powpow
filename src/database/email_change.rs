@@ -1,14 +1,16 @@
-use anyhow::Result;
+use anyhow::{Context, Result};
 use sqlx::PgPool;
 use uuid::Uuid;
 
 use crate::{email_change::EmailChange, models::Staff};
 
 pub async fn create(pool: &PgPool, change: &EmailChange) -> Result<()> {
+    let expires_at = chrono::DateTime::from_timestamp(change.expires_at, 0)
+        .context("Email confirmation expiry is outside the supported date range")?;
     sqlx::query(
-        "INSERT INTO email_change_tokens (token, staff, expires_at) VALUES ($1, $2, to_timestamp($3))
+        "INSERT INTO email_change_tokens (token, staff, expires_at) VALUES ($1, $2, $3)
          ON CONFLICT (staff) DO UPDATE SET token = EXCLUDED.token, expires_at = EXCLUDED.expires_at",
-    ).bind(change.token).bind(change.staff_id).bind(change.expires_at as f64).execute(pool).await?;
+    ).bind(change.token).bind(change.staff_id).bind(expires_at).execute(pool).await?;
     Ok(())
 }
 
@@ -106,6 +108,16 @@ mod tests {
             expires_at: (chrono::Utc::now() + crate::email_change::LIFETIME).timestamp(),
         };
         create(&pool, &change).await?;
+        let valid_expiry = change.expires_at;
+        change.expires_at = i64::MAX;
+        assert!(create(&pool, &change).await.is_err());
+        let stored_expiry: chrono::DateTime<chrono::Utc> =
+            sqlx::query_scalar("SELECT expires_at FROM email_change_tokens WHERE token = $1")
+                .bind(change.token)
+                .fetch_one(&pool)
+                .await?;
+        assert_eq!(stored_expiry.timestamp(), valid_expiry);
+        change.expires_at = valid_expiry;
         assert!(is_pending(&pool, staff_id).await?);
         let child_staff = crate::database::get_staff_by_id(&pool, child)
             .await?

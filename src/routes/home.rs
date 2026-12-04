@@ -245,7 +245,7 @@ pub async fn contact_submit(
     let sig = email_signature(entity);
     let html_body = contact_body(name, email, subject, message, &sig);
 
-    let full_subject = format!("[Contact {}] {}", entity, subject);
+    let full_subject = format!("[Contact {entity}] {subject}");
 
     info!(
         "Sending contact email from {} <{}> to {}",

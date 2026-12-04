@@ -215,7 +215,7 @@ pub async fn sync_users(
     } else {
         match check_automation_token(&params, &headers, &state.config.sync_token, "sync token") {
             Ok(name) => (name, None),
-            Err(resp) => return resp,
+            Err(resp) => return resp.into_response(),
         }
     };
 
@@ -226,10 +226,7 @@ pub async fn sync_users(
                 staff_id,
                 &caller_name,
                 "Synchronisation HelloAsso",
-                &format!(
-                    "{} utilisateurs, {} adhésions",
-                    user_count, membership_count
-                ),
+                &format!("{user_count} utilisateurs, {membership_count} adhésions"),
             )
             .await;
             info!(
@@ -266,7 +263,7 @@ pub async fn sync_webhook(
     if let Err(resp) =
         check_automation_token(&params, &headers, &state.config.sync_token, "sync token")
     {
-        return resp;
+        return resp.into_response();
     }
 
     // Log the raw notification body for diagnostics
@@ -358,10 +355,7 @@ pub async fn sync_webhook(
                         None,
                         "Automation (HelloAsso webhook)",
                         "Synchronisation HelloAsso",
-                        &format!(
-                            "{} utilisateurs, {} adhésions",
-                            user_count, membership_count
-                        ),
+                        &format!("{user_count} utilisateurs, {membership_count} adhésions"),
                     )
                     .await;
                     info!(
@@ -403,7 +397,7 @@ pub async fn api_sync_users(
     } else {
         match check_automation_token(&params, &headers, &state.config.sync_token, "sync token") {
             Ok(name) => (name, None),
-            Err(resp) => return resp,
+            Err(resp) => return resp.into_response(),
         }
     };
 
@@ -414,10 +408,7 @@ pub async fn api_sync_users(
                 staff_id,
                 &caller_name,
                 "Synchronisation HelloAsso (API)",
-                &format!(
-                    "{} utilisateurs, {} adhésions",
-                    user_count, membership_count
-                ),
+                &format!("{user_count} utilisateurs, {membership_count} adhésions"),
             )
             .await;
             (

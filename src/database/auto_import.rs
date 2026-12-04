@@ -1,5 +1,5 @@
 use anyhow::Result;
-use chrono::{DateTime, Datelike, Utc};
+use chrono::{DateTime, Utc};
 use sqlx::{PgConnection, PgPool, Row};
 use std::collections::HashMap;
 use uuid::Uuid;
@@ -100,9 +100,9 @@ pub async fn load_catalog(
             // UTC must not turn it into May 31 in a non-UTC database timezone.
             let season = if matches!(source, Source::Cash(_)) {
                 let cash_date: chrono::NaiveDate = row.get("cash_date");
-                Some((cash_date.year() + i32::from(cash_date.month() >= 6)) as i16)
+                crate::get_season_for(cash_date).ok()
             } else {
-                date.map(|date| (date.year() + i32::from(date.month() >= 6)) as i16)
+                date.and_then(|date| crate::get_season_for(date).ok())
             };
             Record {
                 input: Input {

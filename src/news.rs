@@ -10,7 +10,7 @@ use tracing::{info, warn};
 use crate::database;
 
 /// Maximum number of items to keep in the database.
-const KEEP_ITEMS: i64 = 20;
+const KEEP_ITEMS: u16 = 20;
 
 /// Maximum image download size (2 MB).
 const MAX_IMAGE_BYTES: usize = 2 * 1024 * 1024;
@@ -70,7 +70,7 @@ pub async fn sync_news(pool: &PgPool, feed_url: &str) {
         }
     }
 
-    match database::prune_old_news(pool, KEEP_ITEMS).await {
+    match database::prune_old_news(pool, i64::from(KEEP_ITEMS)).await {
         Ok(0) => {}
         Ok(n) => info!("news: pruned {n} old items"),
         Err(e) => warn!("news: prune failed: {e}"),
@@ -101,14 +101,14 @@ async fn fetch_and_parse(url: &str) -> anyhow::Result<Vec<ParsedItem>> {
     let mut items: Vec<ParsedItem> = channel
         .items()
         .iter()
-        .take(KEEP_ITEMS as usize)
+        .take(usize::from(KEEP_ITEMS))
         .filter_map(|item| {
             let guid = item.guid().map(|g| g.value().to_string())?;
             let link = item.link().unwrap_or_default().to_string();
 
             // Text: keep the longest of title vs stripped description
             let title = item.title().unwrap_or_default().trim().to_string();
-            let description_text = item.description().map(strip_html_tags).unwrap_or_default();
+            let description_text = item.description().map_or_else(String::new, strip_html_tags);
             let text = if description_text.len() >= title.len() {
                 description_text
             } else {

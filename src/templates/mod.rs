@@ -290,7 +290,13 @@ fn navbar(prefix: &str, kind: &NavKind, active: &str, block: Option<&ContentBloc
     }
 }
 
-/// 7-arg convenience wrapper: renders the page with the default hardcoded footer.
+struct PageMarkup {
+    head: Markup,
+    body: Markup,
+    scripts: Markup,
+}
+
+/// Render a page with the cached footer content.
 fn page(
     title: &str,
     prefix: &str,
@@ -305,9 +311,11 @@ fn page(
         prefix,
         nav_kind,
         active,
-        extra_head,
-        content,
-        extra_scripts,
+        &PageMarkup {
+            head: extra_head,
+            body: content,
+            scripts: extra_scripts,
+        },
         None,
     )
 }
@@ -317,15 +325,12 @@ fn page(
 /// When `footer_contents` is `Some(...)` (e.g. the home page), those blocks are
 /// used directly. Otherwise the globally cached footer blocks are used so that
 /// every page displays the footer content.
-#[allow(clippy::too_many_arguments)]
 fn page_with_footer(
     custom_title: Option<&str>,
     prefix: &str,
     nav_kind: &NavKind,
     active: &str,
-    extra_head: Markup,
-    content: Markup,
-    extra_scripts: Markup,
+    markup: &PageMarkup,
     footer_contents: Option<&ContentMap>,
 ) -> Markup {
     let p = prefix;
@@ -371,14 +376,14 @@ fn page_with_footer(
                         link rel="icon" href=(format!("{p}/content-images/{img_id}"));
                     }
                 }
-                (extra_head)
+                (markup.head)
             }
             // The homepage supplies its own footer contents and keeps its existing layout.
             body class=[footer_contents.is_none().then_some("app-page")] data-prefix=(p) {
                 (nav)
-                (content)
+                (markup.body)
                 (tutorial::guide())
-                (extra_scripts)
+                (markup.scripts)
                 script defer src={(p) "/static/powpow.js?v=" (v)} {}
                 footer .footer.footer-station {
                     div .container {

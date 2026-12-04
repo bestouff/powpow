@@ -2,20 +2,19 @@ use super::{NavKind, page};
 use crate::models::{MembershipWithStatus, User};
 use maud::{Markup, html};
 
-#[allow(clippy::too_many_arguments)]
 pub fn membership_list_with_filters(
-    memberships_with_status: Vec<(User, MembershipWithStatus)>,
-    search: Option<String>,
+    memberships_with_status: &[(User, MembershipWithStatus)],
+    search: Option<&str>,
     only_not_imported: bool,
     total_count: usize,
     imported_count: usize,
-    not_imported_count: usize,
     current_season: i16,
     prefix: &str,
 ) -> Markup {
     let p = prefix;
+    let not_imported_count = total_count - imported_count;
     let displayed_count = memberships_with_status.len();
-    let search_value = search.as_deref().unwrap_or("");
+    let search_value = search.unwrap_or("");
     let has_filters = search.is_some() || only_not_imported;
 
     let total_card_active = if !only_not_imported && search.is_none() {
@@ -156,7 +155,7 @@ pub fn membership_list_with_filters(
                                 }
                             }
                             tbody {
-                                @for (_user, membership_with_status) in &memberships_with_status {
+                                @for (_user, membership_with_status) in memberships_with_status {
                                     @let membership = &membership_with_status.membership;
                                     @let beneficiary_name = {
                                         let n = format!(
@@ -174,7 +173,7 @@ pub fn membership_list_with_filters(
                                     };
                                     @let amount = membership.amount.map_or_else(
                                         || "N/A".to_string(),
-                                        |a| format!("{:.2}€", a as f32 / 100.0),
+                                        |a| format!("{:.2}€", f64::from(a) / 100.0),
                                     );
                                     @let order_date = membership.order_date.map_or_else(
                                         || "N/A".to_string(),
@@ -231,7 +230,7 @@ pub fn membership_list_with_filters(
     )
 }
 
-pub fn user_detail(user: User, prefix: &str) -> Markup {
+pub fn user_detail(user: &User, prefix: &str) -> Markup {
     let p = prefix;
     let full_name = format!(
         "{} {}",

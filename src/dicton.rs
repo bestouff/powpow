@@ -178,11 +178,11 @@ fn format_weather(w: &WeatherResponse) -> String {
 fn format_station_state(equipments: &[Equipment], station_open: bool) -> String {
     let slopes: Vec<&Equipment> = equipments
         .iter()
-        .filter(|e| e.equipment_type == EquipmentType::SkiSlope)
+        .filter(|e| e.kind == EquipmentType::SkiSlope)
         .collect();
     let tows: Vec<&Equipment> = equipments
         .iter()
-        .filter(|e| e.equipment_type == EquipmentType::SkiTow)
+        .filter(|e| e.kind == EquipmentType::SkiTow)
         .collect();
 
     let open_slopes = slopes

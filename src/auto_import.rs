@@ -288,7 +288,9 @@ impl Matcher {
             return Decision::Skip;
         }
         if input.season.is_none() {
-            return Decision::Review("Date de paiement manquante");
+            return Decision::Review(
+                "Date de paiement manquante ou hors des saisons prises en charge",
+            );
         }
         if input.amount.is_none_or(|amount| amount <= 0) {
             return Decision::Review(

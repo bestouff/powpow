@@ -33,10 +33,10 @@ impl MeteoReading {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-#[allow(clippy::struct_field_names)]
 pub struct Photo {
     pub id: uuid::Uuid,
-    pub photo_data: Vec<u8>,
+    #[serde(rename = "photo_data")]
+    pub data: Vec<u8>,
     pub mime_type: String,
     pub photographer_id: uuid::Uuid,
     pub is_frontpage: bool,
@@ -49,7 +49,7 @@ impl FromRow<'_, sqlx::postgres::PgRow> for Photo {
     fn from_row(row: &sqlx::postgres::PgRow) -> Result<Self, sqlx::Error> {
         Ok(Photo {
             id: row.try_get("id")?,
-            photo_data: row.try_get("photo_data")?,
+            data: row.try_get("photo_data")?,
             mime_type: row.try_get("mime_type")?,
             photographer_id: row.try_get("photographer_id")?,
             is_frontpage: row.try_get("is_frontpage")?,
@@ -732,11 +732,11 @@ impl std::fmt::Display for EquipmentStatus {
 
 // Equipment model
 #[derive(Debug, Clone, Serialize, Deserialize)]
-#[allow(clippy::struct_field_names)]
 pub struct Equipment {
     pub id: uuid::Uuid,
     pub name: String,
-    pub equipment_type: EquipmentType,
+    #[serde(rename = "equipment_type")]
+    pub kind: EquipmentType,
     pub status: EquipmentStatus,
     pub difficulty: Option<PisteDifficulty>,
 }
@@ -746,7 +746,7 @@ impl FromRow<'_, sqlx::postgres::PgRow> for Equipment {
         Ok(Equipment {
             id: row.try_get("id")?,
             name: row.try_get("name")?,
-            equipment_type: row.try_get("equipment_type")?,
+            kind: row.try_get("equipment_type")?,
             status: row.try_get("status")?,
             difficulty: row.try_get("difficulty")?,
         })

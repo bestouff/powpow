@@ -257,11 +257,11 @@ pub fn admin_page(
     let p = prefix;
     let slopes: Vec<&Equipment> = equipments
         .iter()
-        .filter(|e| e.equipment_type == EquipmentType::SkiSlope)
+        .filter(|e| e.kind == EquipmentType::SkiSlope)
         .collect();
     let tows: Vec<&Equipment> = equipments
         .iter()
-        .filter(|e| e.equipment_type == EquipmentType::SkiTow)
+        .filter(|e| e.kind == EquipmentType::SkiTow)
         .collect();
 
     let content = html! {
@@ -578,7 +578,6 @@ pub fn validation_page(pending: &[(Staff, Pole)], prefix: &str) -> Markup {
     )
 }
 
-#[allow(clippy::too_many_arguments)]
 pub fn qualifications_page(
     prefix: &str,
     qualifications: &[Qualification],
@@ -810,7 +809,7 @@ pub fn qualifications_page(
     let script = html! {
         script {
             (maud::PreEscaped(format!(r#"
-const PREFIX = "{}";
+const PREFIX = "{p}";
 
 document.getElementById('add-qual-btn').addEventListener('click', async () => {{
     const name = document.getElementById('qual-name').value.trim();
@@ -881,7 +880,7 @@ document.querySelectorAll('.proof-delete-btn').forEach(btn => {{
         else {{ const e = await res.json(); alert(e.error || 'Erreur'); }}
     }});
 }});
-"#, p)))
+"#)))
         }
     };
 

@@ -1,15 +1,9 @@
-#![allow(clippy::uninlined_format_args)]
 #![allow(clippy::too_many_lines)]
-#![allow(clippy::cast_precision_loss)]
-#![allow(clippy::format_push_string)]
-#![allow(clippy::needless_pass_by_value)]
-#![allow(clippy::cast_possible_truncation)]
-#![allow(clippy::format_collect)]
 
 use axum::{
     Json, Router,
     http::{HeaderMap, StatusCode},
-    response::{IntoResponse, Response},
+    response::Response,
     routing::{delete, get, post},
 };
 use axum_extra::extract::cookie::{Key, SignedCookieJar};
@@ -78,8 +72,7 @@ pub(crate) fn get_prefix(headers: &HeaderMap) -> String {
                     b.is_ascii_alphanumeric() || b == b'/' || b == b'_' || b == b'-' || b == b'.'
                 })
         })
-        .map(String::from)
-        .unwrap_or_default()
+        .map_or_else(String::new, String::from)
 }
 
 /// Middleware that adds security response headers (CSP, X-Content-Type-Options,
@@ -147,32 +140,26 @@ impl axum::extract::FromRef<AppState> for Key {
 pub(crate) type Season = i16;
 
 #[must_use]
-pub fn get_current_season() -> Season {
-    get_season_for(chrono::Utc::now())
+pub(crate) fn get_current_season() -> Season {
+    get_season_for(chrono::Utc::now()).expect("the current season fits PostgreSQL smallint")
 }
 
-#[must_use]
-pub fn get_season_for(date: chrono::DateTime<chrono::Utc>) -> Season {
+pub(crate) fn get_season_for(
+    date: impl Datelike + Copy,
+) -> Result<Season, std::num::TryFromIntError> {
     // Season runs from June to May (e.g., June 2023 - May 2024 = season 2024)
     // Payments from June onwards are for the next year's season
-    let year = date.year();
-    let month = date.month();
-    if month >= 6 {
-        (year + 1) as Season
-    } else {
-        year as Season
-    }
+    Season::try_from(i64::from(date.year()) + i64::from(date.month() >= 6))
 }
 
 /// Check sync token from query param or Authorization header.
 /// Returns the caller name if authorized, or an error response.
-#[allow(clippy::result_large_err)]
 pub(crate) fn check_automation_token(
     params: &HashMap<String, String>,
     headers: &HeaderMap,
     expected_token: &str,
     label: &str,
-) -> Result<String, Response> {
+) -> Result<String, (StatusCode, Json<serde_json::Value>)> {
     let provided = params.get("token").map(String::as_str).or_else(|| {
         headers
             .get("Authorization")
@@ -186,8 +173,7 @@ pub(crate) fn check_automation_token(
         _ => Err((
             StatusCode::UNAUTHORIZED,
             Json(serde_json::json!({"error": "Unauthorized"})),
-        )
-            .into_response()),
+        )),
     }
 }
 
@@ -709,4 +695,48 @@ fn build_router(app_state: AppState) -> Router {
         ))
         .layer(axum::middleware::from_fn(security_headers))
         .with_state(app_state)
+}
+
+#[cfg(test)]
+mod season_tests {
+    use super::get_season_for;
+    use chrono::NaiveDate;
+
+    #[test]
+    fn season_changes_on_june_first() {
+        for (year, month, day, expected) in [
+            (2026, 1, 1, 2026),
+            (2026, 5, 31, 2026),
+            (2026, 6, 1, 2027),
+            (2026, 12, 31, 2027),
+        ] {
+            let date = NaiveDate::from_ymd_opt(year, month, day).unwrap();
+            assert_eq!(get_season_for(date), Ok(expected));
+            assert_eq!(
+                get_season_for(date.and_hms_opt(0, 0, 0).unwrap().and_utc()),
+                Ok(expected)
+            );
+        }
+    }
+
+    #[test]
+    fn seasons_outside_smallint_are_rejected_instead_of_wrapping() {
+        let last_year = i32::from(i16::MAX);
+        let first_year = i32::from(i16::MIN);
+        assert_eq!(
+            get_season_for(NaiveDate::from_ymd_opt(last_year, 5, 31).unwrap()),
+            Ok(i16::MAX)
+        );
+        assert_eq!(
+            get_season_for(NaiveDate::from_ymd_opt(first_year, 1, 1).unwrap()),
+            Ok(i16::MIN)
+        );
+        for (year, month, day) in [
+            (last_year, 6, 1),
+            (last_year + 1, 1, 1),
+            (first_year - 1, 5, 31),
+        ] {
+            assert!(get_season_for(NaiveDate::from_ymd_opt(year, month, day).unwrap()).is_err());
+        }
+    }
 }

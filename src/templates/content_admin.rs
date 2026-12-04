@@ -290,7 +290,7 @@ pub fn content_edit_page(
     };
 
     page(
-        &format!("Modifier «{}» - PowPow", label),
+        &format!("Modifier «{label}» - PowPow"),
         prefix,
         &NavKind::Standard,
         "admin",

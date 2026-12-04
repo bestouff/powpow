@@ -6,6 +6,7 @@ use anyhow::Result;
 use futures_util::StreamExt;
 use sqlx::PgPool;
 use sqlx::Row;
+use std::fmt::Write as _;
 use tracing::info;
 
 pub mod auto_import;
@@ -151,7 +152,7 @@ pub async fn count_users(pool: &PgPool) -> Result<i64> {
 
 #[allow(dead_code)]
 pub async fn get_users_by_email(pool: &PgPool, email: &str) -> Result<Vec<User>> {
-    let pattern = format!("%{}%", email);
+    let pattern = format!("%{email}%");
     let users = sqlx::query_as::<_, User>(
         r"
         SELECT email, first_name, last_name, phone, address, city, zip_code, country,
@@ -1251,21 +1252,21 @@ pub async fn delete_payment(pool: &PgPool, payment_id: uuid::Uuid) -> Result<uui
 
 // Cash payment functions
 
-/// Create a new cash/check payment record
-#[allow(clippy::too_many_arguments)]
-pub async fn create_cash_payment(
-    pool: &PgPool,
-    first_name: &str,
-    last_name: &str,
-    email: Option<&str>,
-    phone: Option<&str>,
-    date: chrono::NaiveDate,
-    amount: i32,
-    is_membership: bool,
-    payment_method: &str,
-) -> Result<Cash> {
-    let first_name = crate::auto_import::capitalize_words(first_name);
-    let last_name = crate::auto_import::capitalize_words(last_name);
+pub struct NewCashPayment<'a> {
+    pub first_name: &'a str,
+    pub last_name: &'a str,
+    pub email: Option<&'a str>,
+    pub phone: Option<&'a str>,
+    pub date: chrono::NaiveDate,
+    pub amount: i32,
+    pub is_membership: bool,
+    pub payment_method: &'a str,
+}
+
+/// Create a new cash/check payment record.
+pub async fn create_cash_payment(pool: &PgPool, payment: &NewCashPayment<'_>) -> Result<Cash> {
+    let first_name = crate::auto_import::capitalize_words(payment.first_name);
+    let last_name = crate::auto_import::capitalize_words(payment.last_name);
     let cash = sqlx::query_as::<_, Cash>(
         r"
         INSERT INTO cash (first_name, last_name, email, phone, date, amount, is_membership, payment_method)
@@ -1275,12 +1276,12 @@ pub async fn create_cash_payment(
     )
     .bind(first_name)
     .bind(last_name)
-    .bind(email)
-    .bind(phone)
-    .bind(date)
-    .bind(amount)
-    .bind(is_membership)
-    .bind(payment_method)
+    .bind(payment.email)
+    .bind(payment.phone)
+    .bind(payment.date)
+    .bind(payment.amount)
+    .bind(payment.is_membership)
+    .bind(payment.payment_method)
     .fetch_one(pool)
     .await?;
 
@@ -1840,7 +1841,6 @@ pub async fn check_presence_conflict(
 /// Get all upcoming needs (today or later) where a staff member has a role in the pôle,
 /// along with their presence status. Used for the "Mon Calendrier" widget.
 /// Returns tuples of (`Need`, `pole_name`, `pole_slug`, `pole_icon`, `first_half`, `second_half`).
-#[allow(clippy::type_complexity)]
 pub async fn get_person_calendar(
     pool: &PgPool,
     staff_id: uuid::Uuid,
@@ -2254,10 +2254,10 @@ pub async fn set_mailchimp_statuses(
         .bind(status)
         .execute(&mut *tx)
         .await?;
-        updated += result.rows_affected() as usize;
+        updated += usize::try_from(result.rows_affected())?;
         if let Some(progress) = progress {
             let mut p = progress.lock().await;
-            p.stored = updated as u32;
+            p.stored = updated;
         }
     }
     tx.commit().await?;
@@ -2633,14 +2633,11 @@ pub async fn backup_all_tables(pool: &PgPool) -> Result<String> {
 
     // Header
     sql.push_str("-- PowPow database backup\n");
-    sql.push_str(&format!(
-        "-- Generated at {}\n\n",
-        chrono::Utc::now().to_rfc3339()
-    ));
+    writeln!(sql, "-- Generated at {}\n", chrono::Utc::now().to_rfc3339())?;
 
     // TRUNCATE statements (children first to respect FK constraints)
     for table in TABLES_CHILD_FIRST {
-        sql.push_str(&format!("TRUNCATE {} CASCADE;\n", table));
+        writeln!(sql, "TRUNCATE {table} CASCADE;")?;
     }
     sql.push('\n');
 
@@ -2663,7 +2660,7 @@ pub async fn backup_all_tables(pool: &PgPool) -> Result<String> {
             .map(|c| format!("\"{}\"", c.replace('"', "\"\"")))
             .collect::<Vec<_>>()
             .join(", ");
-        let copy_query = format!("COPY {} ({}) TO STDOUT", table, col_list);
+        let copy_query = format!("COPY {table} ({col_list}) TO STDOUT");
 
         let mut stream = conn.copy_out_raw(&copy_query).await?;
 
@@ -2677,7 +2674,7 @@ pub async fn backup_all_tables(pool: &PgPool) -> Result<String> {
 
         // Only emit the COPY block if there is data
         if !data.is_empty() {
-            sql.push_str(&format!("COPY {} ({}) FROM stdin;\n", table, col_list));
+            writeln!(sql, "COPY {table} ({col_list}) FROM stdin;")?;
             // The data from COPY TO STDOUT is already tab-separated with newlines
             sql.push_str(&String::from_utf8_lossy(&data));
             // Ensure we end with a newline before the terminator
@@ -2701,7 +2698,10 @@ pub async fn backup_all_tables(pool: &PgPool) -> Result<String> {
                 )))
                 .fetch_one(&mut *conn)
                 .await?;
-                sql.push_str(&format!("SELECT setval(pg_get_serial_sequence('{table}', '{column}'), {last}, {called});\n"));
+                writeln!(
+                    sql,
+                    "SELECT setval(pg_get_serial_sequence('{table}', '{column}'), {last}, {called});"
+                )?;
             }
         }
     }
@@ -2862,7 +2862,7 @@ pub async fn get_all_photos(pool: &PgPool) -> Result<Vec<(PhotoMeta, String)>> {
         let photo = PhotoMeta::from_row(&row)?;
         let first: String = row.try_get("staff_first_name")?;
         let last: String = row.try_get("staff_last_name")?;
-        result.push((photo, format!("{} {}", first, last)));
+        result.push((photo, format!("{first} {last}")));
     }
 
     Ok(result)
@@ -3238,32 +3238,32 @@ pub async fn get_news_image(pool: &PgPool, id: uuid::Uuid) -> Result<Option<(Vec
     Ok(row)
 }
 
+pub struct PoleSettings<'a> {
+    pub name: &'a str,
+    pub slug: &'a str,
+    pub icon: &'a str,
+    pub needs_validation: bool,
+    pub default_nightly: bool,
+    pub opening_day_typical_needed: i16,
+    pub opening_day_minimal_needed: i16,
+    pub whatsapp_group_url: Option<&'a str>,
+}
+
 /// Create a new pôle.
-#[allow(clippy::too_many_arguments)]
-pub async fn create_pole(
-    pool: &PgPool,
-    name: &str,
-    slug: &str,
-    icon: &str,
-    needs_validation: bool,
-    default_nightly: bool,
-    opening_day_typical_needed: i16,
-    opening_day_minimal_needed: i16,
-    whatsapp_group_url: Option<&str>,
-) -> Result<Pole> {
+pub async fn create_pole(pool: &PgPool, settings: &PoleSettings<'_>) -> Result<Pole> {
     let pole = sqlx::query_as::<_, Pole>(
         r"INSERT INTO poles (id, name, slug, icon, needs_validation, default_nightly, opening_day_typical_needed, opening_day_minimal_needed, whatsapp_group_url)
           VALUES (gen_random_uuid(), $1, $2, $3, $4, $5, $6, $7, $8)
           RETURNING *",
     )
-    .bind(name)
-    .bind(slug)
-    .bind(icon)
-    .bind(needs_validation)
-    .bind(default_nightly)
-    .bind(opening_day_typical_needed)
-    .bind(opening_day_minimal_needed)
-    .bind(whatsapp_group_url)
+    .bind(settings.name)
+    .bind(settings.slug)
+    .bind(settings.icon)
+    .bind(settings.needs_validation)
+    .bind(settings.default_nightly)
+    .bind(settings.opening_day_typical_needed)
+    .bind(settings.opening_day_minimal_needed)
+    .bind(settings.whatsapp_group_url)
     .fetch_one(pool)
     .await?;
 
@@ -3271,18 +3271,10 @@ pub async fn create_pole(
 }
 
 /// Update an existing pôle.
-#[allow(clippy::too_many_arguments)]
 pub async fn update_pole(
     pool: &PgPool,
     id: uuid::Uuid,
-    name: &str,
-    slug: &str,
-    icon: &str,
-    needs_validation: bool,
-    default_nightly: bool,
-    opening_day_typical_needed: i16,
-    opening_day_minimal_needed: i16,
-    whatsapp_group_url: Option<&str>,
+    settings: &PoleSettings<'_>,
 ) -> Result<Pole> {
     let pole = sqlx::query_as::<_, Pole>(
         r"UPDATE poles
@@ -3292,14 +3284,14 @@ pub async fn update_pole(
           RETURNING *",
     )
     .bind(id)
-    .bind(name)
-    .bind(slug)
-    .bind(icon)
-    .bind(needs_validation)
-    .bind(default_nightly)
-    .bind(opening_day_typical_needed)
-    .bind(opening_day_minimal_needed)
-    .bind(whatsapp_group_url)
+    .bind(settings.name)
+    .bind(settings.slug)
+    .bind(settings.icon)
+    .bind(settings.needs_validation)
+    .bind(settings.default_nightly)
+    .bind(settings.opening_day_typical_needed)
+    .bind(settings.opening_day_minimal_needed)
+    .bind(settings.whatsapp_group_url)
     .fetch_one(pool)
     .await?;
 

@@ -23,7 +23,7 @@ pub fn webcam_page(
     let content = html! {
         section .section #webcam-page data-follow-latest=(follow_latest) data-image=(selected_name)
           data-camera=(gallery.camera.as_deref().unwrap_or_default())
-          data-weather-revision=(weather.map(MeteoReading::revision).unwrap_or_default()) {
+          data-weather-revision=(weather.map_or_else(String::new, MeteoReading::revision)) {
             div .container {
                 div .level {
                     div .level-left {

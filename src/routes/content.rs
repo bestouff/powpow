@@ -140,7 +140,6 @@ pub async fn content_edit(
 }
 
 /// Save a content block (multipart form: title, body, link fields + optional image).
-#[allow(clippy::too_many_lines)]
 pub async fn content_save(
     RequireAdmin(staff): RequireAdmin,
     headers: HeaderMap,
@@ -209,8 +208,7 @@ pub async fn content_save(
                                     }
                                 } else {
                                     multipart_error = Some(format!(
-                                        "Type de fichier non autorisé : {}. Formats acceptés : JPEG, PNG, GIF, WebP, AVIF.",
-                                        content_type
+                                        "Type de fichier non autorisé : {content_type}. Formats acceptés : JPEG, PNG, GIF, WebP, AVIF."
                                     ));
                                 }
                             }

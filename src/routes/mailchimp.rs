@@ -67,8 +67,8 @@ async fn sync_newsletter_inner(state: &AppState) -> Result<(usize, usize, usize,
     {
         let mut progress = state.mailchimp_sync_progress.lock().await;
         progress.phase = "storing".into();
-        progress.pulled_total = members.len() as u32;
-        progress.pulled = members.len() as u32;
+        progress.pulled_total = members.len();
+        progress.pulled = members.len();
     }
     let stored =
         database::set_mailchimp_statuses(&state.db, &members, Some(&state.mailchimp_sync_progress))
@@ -87,7 +87,7 @@ async fn sync_newsletter_inner(state: &AppState) -> Result<(usize, usize, usize,
     {
         let mut progress = state.mailchimp_sync_progress.lock().await;
         progress.phase = "pushing".into();
-        progress.stored = stored as u32;
+        progress.stored = stored;
     }
     let staff = database::get_newsletter_recipients(&state.db).await?;
     let recipients = crate::email_recipients::group_recipients(staff.iter().map(|s| {
@@ -104,11 +104,11 @@ async fn sync_newsletter_inner(state: &AppState) -> Result<(usize, usize, usize,
     {
         let mut progress = state.mailchimp_sync_progress.lock().await;
         progress.phase = "done".into();
-        progress.stored = stored as u32;
-        progress.push_ok = pushed_ok as u32;
-        progress.push_errors = push_errors as u32;
-        progress.pushed_total = recipients.len() as u32;
-        progress.pushed = (pushed_ok + push_errors) as u32;
+        progress.stored = stored;
+        progress.push_ok = pushed_ok;
+        progress.push_errors = push_errors;
+        progress.pushed_total = recipients.len();
+        progress.pushed = pushed_ok + push_errors;
     }
     info!(
         "Mailchimp newsletter sync: {} members pulled, {} statuses stored, {} recipients ({} ok, {} errors)",
@@ -238,8 +238,7 @@ pub async fn mailchimp_sync_now(
                 &format!("{} {}", admin.first_name, admin.last_name),
                 "Synchronisation newsletter (Mailchimp)",
                 &format!(
-                    "{} statuts enregistrés, {} destinataires ({} ok, {} erreurs)",
-                    stored, recpt, ok, err
+                    "{stored} statuts enregistrés, {recpt} destinataires ({ok} ok, {err} erreurs)"
                 ),
             )
             .await;
@@ -247,8 +246,7 @@ pub async fn mailchimp_sync_now(
                 &prefix,
                 true,
                 &format!(
-                    "Synchronisation terminée : {} statut(s) enregistré(s), {} destinataire(s) envoyé(s) avec {} erreur(s).",
-                    stored, ok, err
+                    "Synchronisation terminée : {stored} statut(s) enregistré(s), {ok} destinataire(s) envoyé(s) avec {err} erreur(s)."
                 ),
             )
             .into_response()

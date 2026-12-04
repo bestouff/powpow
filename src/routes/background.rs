@@ -1,5 +1,6 @@
 use chrono::{TimeDelta, Timelike};
 use futures_util::FutureExt as _;
+use std::fmt::Write as _;
 use tracing::{error, info};
 
 use crate::{
@@ -121,7 +122,7 @@ async fn preload_tick(
                     None,
                     "Système",
                     "Synchronisation HelloAsso quotidienne",
-                    &format!("{} utilisateurs, {} adhésions", u, m),
+                    &format!("{u} utilisateurs, {m} adhésions"),
                 )
                 .await;
             }
@@ -155,8 +156,7 @@ async fn preload_tick(
                         "Système",
                         "Synchronisation newsletter (Mailchimp) quotidienne",
                         &format!(
-                            "{} statuts enregistrés, {} destinataires ({} ok, {} erreurs)",
-                            stored, recpt, ok, err
+                            "{stored} statuts enregistrés, {recpt} destinataires ({ok} ok, {err} erreurs)"
                         ),
                     )
                     .await;
@@ -269,12 +269,14 @@ pub async fn weekly_morning_email_loop(state: AppState) {
         if !unimported.is_empty() {
             body.push_str("<h3>Adhésions à importer</h3>\n<ul>\n");
             for (first_name, last_name, source) in &unimported {
-                body.push_str(&format!(
-                    "<li>{} {} <em>({})</em></li>\n",
+                writeln!(
+                    body,
+                    "<li>{} {} <em>({})</em></li>",
                     templates::escape_html_public(first_name),
                     templates::escape_html_public(last_name),
                     templates::escape_html_public(source),
-                ));
+                )
+                .expect("writing to a String cannot fail");
             }
             body.push_str("</ul>\n");
         }

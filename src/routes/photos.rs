@@ -55,7 +55,7 @@ pub async fn display_photo(
     match database::get_photo_by_id(&state.db, id).await {
         Ok(Some(photo)) => {
             let safe_mime = sanitise_image_mime(&photo.mime_type);
-            let mut response = Response::new(Body::from(photo.photo_data));
+            let mut response = Response::new(Body::from(photo.data));
             response.headers_mut().insert(
                 header::CONTENT_TYPE,
                 header::HeaderValue::from_static(safe_mime),
@@ -114,15 +114,14 @@ pub async fn upload_photo(
                                     photo_data = Some((data.to_vec(), content_type));
                                 } else {
                                     multipart_error = Some(format!(
-                                        "Type de fichier non autorisé : {}. Formats acceptés : JPEG, PNG, GIF, WebP, AVIF.",
-                                        content_type
+                                        "Type de fichier non autorisé : {content_type}. Formats acceptés : JPEG, PNG, GIF, WebP, AVIF."
                                     ));
                                 }
                             }
                             Ok(_) => {} // empty file field (no file selected), ignore
                             Err(e) => {
                                 error!("Failed to read photo data: {}", e);
-                                multipart_error = Some(format!("Erreur lecture fichier: {}", e));
+                                multipart_error = Some(format!("Erreur lecture fichier: {e}"));
                             }
                         }
                     }
@@ -132,7 +131,7 @@ pub async fn upload_photo(
             Ok(None) => break,
             Err(e) => {
                 error!("Multipart stream error: {}", e);
-                multipart_error = Some(format!("Erreur upload: {}", e));
+                multipart_error = Some(format!("Erreur upload: {e}"));
                 break;
             }
         }
@@ -148,7 +147,7 @@ pub async fn upload_photo(
     match (photo_data, photographer_id) {
         (Some((data, content_type)), Some(pid)) => {
             match database::create_photo(&state.db, data, content_type, pid).await {
-                Ok(_) => Redirect::to(&format!("{}/photos", prefix)).into_response(),
+                Ok(_) => Redirect::to(&format!("{prefix}/photos")).into_response(),
                 Err(e) => {
                     error!("Failed to upload photo: {}", e);
                     (StatusCode::INTERNAL_SERVER_ERROR, Html(format!(
@@ -161,15 +160,13 @@ pub async fn upload_photo(
         (None, _) => {
             error!("Photo upload: no photo data received");
             (StatusCode::BAD_REQUEST, Html(format!(
-                r#"<html><body><h2>Erreur</h2><p>Aucune photo reçue</p><a href="{}/photos">Retour</a></body></html>"#,
-                prefix
+                r#"<html><body><h2>Erreur</h2><p>Aucune photo reçue</p><a href="{prefix}/photos">Retour</a></body></html>"#
             ))).into_response()
         }
         (_, None) => {
             error!("Photo upload: no photographer selected");
             (StatusCode::BAD_REQUEST, Html(format!(
-                r#"<html><body><h2>Erreur</h2><p>Aucun photographe sélectionné</p><a href="{}/photos">Retour</a></body></html>"#,
-                prefix
+                r#"<html><body><h2>Erreur</h2><p>Aucun photographe sélectionné</p><a href="{prefix}/photos">Retour</a></body></html>"#
             ))).into_response()
         }
     }
@@ -185,7 +182,7 @@ pub async fn delete_photo(
     match database::delete_photo(&state.db, id).await {
         Ok(success) => {
             if success {
-                Redirect::to(&format!("{}/photos", prefix)).into_response()
+                Redirect::to(&format!("{prefix}/photos")).into_response()
             } else {
                 StatusCode::NOT_FOUND.into_response()
             }

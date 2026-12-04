@@ -16,8 +16,8 @@ use crate::{
     templates,
 };
 
-fn failure(error: Error) -> Response {
-    let (status, code) = match &error {
+fn failure(error: &Error) -> Response {
+    let (status, code) = match error {
         Error::NotFound => (StatusCode::NOT_FOUND, "not_found"),
         Error::NotMembership | Error::Invalid(_) => (StatusCode::BAD_REQUEST, "invalid"),
         Error::AlreadyImported => (StatusCode::CONFLICT, "already_imported"),
@@ -40,7 +40,7 @@ async fn page(state: &AppState, headers: &HeaderMap, source: Source) -> Response
     let prefix = get_prefix(headers);
     let mut connection = match state.db.acquire().await {
         Ok(connection) => connection,
-        Err(error) => return failure(Error::Database(error)),
+        Err(error) => return failure(&Error::Database(error)),
     };
     match store::context(&mut connection, source).await {
         Ok(context) => templates::manual_import_page(&context, &prefix).into_response(),
@@ -96,20 +96,20 @@ pub async fn search(
         _ => None,
     };
     let Some(source) = source else {
-        return failure(Error::Invalid("Source d'adhésion invalide.".into()));
+        return failure(&Error::Invalid("Source d'adhésion invalide.".into()));
     };
     let mut connection = match state.db.acquire().await {
         Ok(connection) => connection,
-        Err(error) => return failure(Error::Database(error)),
+        Err(error) => return failure(&Error::Database(error)),
     };
     let context = match store::context(&mut connection, source).await {
         Ok(context) => context,
-        Err(error) => return failure(error),
+        Err(error) => return failure(&error),
     };
     drop(connection);
     match store::search(&state.db, &context, &query.q).await {
         Ok(candidates) => Json(candidates).into_response(),
-        Err(error) => failure(error),
+        Err(error) => failure(&error),
     }
 }
 
@@ -124,7 +124,7 @@ async fn submit(
             super::mailchimp::spawn_newsletter_sync(state);
             Json(serde_json::json!({"success": true, "staff_id": staff})).into_response()
         }
-        Err(error) => failure(error),
+        Err(error) => failure(&error),
     }
 }
 

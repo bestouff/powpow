@@ -1,4 +1,4 @@
-use chrono::{DateTime, Datelike, Utc};
+use chrono::{DateTime, Utc};
 use sqlx::{FromRow, PgConnection, PgPool, Row};
 use std::{
     cmp::Reverse,
@@ -83,7 +83,12 @@ pub async fn context(connection: &mut PgConnection, source: Source) -> Result<Co
             }
             let season = membership
                 .order_date
-                .map_or_else(crate::get_current_season, crate::get_season_for);
+                .map(crate::get_season_for)
+                .transpose()
+                .map_err(|_| {
+                    Error::Invalid("La date dépasse les saisons prises en charge.".into())
+                })?
+                .unwrap_or_else(crate::get_current_season);
             let payer = membership.payer_email.unwrap_or_default();
             let primary = membership.email.unwrap_or_default();
             let fields = StaffFields {
@@ -140,7 +145,9 @@ pub async fn context(connection: &mut PgConnection, source: Source) -> Result<Co
                     "Montant nul ou négatif : vérifiez le paiement avant de confirmer.".into(),
                 );
             }
-            let season = (cash.date.year() + i32::from(cash.date.month() >= 6)) as i16;
+            let season = crate::get_season_for(cash.date).map_err(|_| {
+                Error::Invalid("La date dépasse les saisons prises en charge.".into())
+            })?;
             let fields = StaffFields {
                 first_name: cash.first_name,
                 last_name: cash.last_name,

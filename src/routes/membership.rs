@@ -33,7 +33,6 @@ pub async fn list_users(
             let mut memberships_with_status = Vec::new();
             let mut total_count = 0;
             let mut imported_count = 0;
-            let mut not_imported_count = 0;
 
             // Track imported memberships by (normalized_name, season) to detect doubles
             let mut imported_by_name_season: HashMap<(String, i16), Vec<usize>> = HashMap::new();
@@ -41,7 +40,12 @@ pub async fn list_users(
             for (user, membership) in memberships_with_users {
                 // Calculate season for this membership
                 let season = if let Some(order_date) = membership.order_date {
-                    get_season_for(order_date)
+                    match get_season_for(order_date) {
+                        Ok(season) => season,
+                        Err(_) => {
+                            return html! { p { "Date d'adhésion hors des saisons prises en charge : " (order_date) } };
+                        }
+                    }
                 } else {
                     get_current_season()
                 };
@@ -61,8 +65,6 @@ pub async fn list_users(
                     total_count += 1;
                     if staff_id.is_some() {
                         imported_count += 1;
-                    } else {
-                        not_imported_count += 1;
                     }
                 }
 
@@ -138,12 +140,11 @@ pub async fn list_users(
             });
 
             templates::membership_list_with_filters(
-                memberships_with_status,
-                search.cloned(),
+                &memberships_with_status,
+                search.map(String::as_str),
                 only_not_imported,
                 total_count,
                 imported_count,
-                not_imported_count,
                 get_current_season(),
                 &prefix,
             )
@@ -163,7 +164,7 @@ pub async fn get_user(
 ) -> impl IntoResponse {
     let prefix = get_prefix(&headers);
     match database::get_user_by_email(&state.db, email).await {
-        Ok(Some(user)) => (StatusCode::OK, templates::user_detail(user, &prefix)),
+        Ok(Some(user)) => (StatusCode::OK, templates::user_detail(&user, &prefix)),
         Ok(None) => (StatusCode::NOT_FOUND, html! { p { "User not found" } }),
         Err(e) => {
             error!("Error fetching user: {}", e);
