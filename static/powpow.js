@@ -1491,19 +1491,12 @@ function initCalendarView(prefix) {
           });
           var countEl = th.querySelector(".cal-day-count");
           if (countEl) {
-            var spans = countEl.querySelectorAll("span");
+            var spans = countEl.children;
             if (spans.length === 2) {
               var qty = Number(th.dataset.quantity);
               var minimal = Number(th.dataset.minimalQuantity);
-              var firstLabel = spans[0].textContent
-                .replace(/\d+\/\d+/, "")
-                .trim();
-              var secondLabel = spans[1].textContent
-                .replace(/\d+\/\d+/, "")
-                .trim();
-              spans[0].textContent = firstLabel + " " + filledFirst + "/" + qty;
-              spans[1].textContent =
-                secondLabel + " " + filledSecond + "/" + qty;
+              spans[0].querySelector(".cal-count-filled").textContent = filledFirst;
+              spans[1].querySelector(".cal-count-filled").textContent = filledSecond;
               function countClass(filled) {
                 if (filled >= qty) return "has-text-success";
                 return filled >= minimal ? "has-text-warning-dark" : "has-text-danger";

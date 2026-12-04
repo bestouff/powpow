@@ -1495,9 +1495,9 @@ async fn staffing_thresholds_validate_settings_and_flow_into_calendars(
         .await,
     )
     .await?;
-    assert!(overview.contains(&format!("cell-warning day-start\" data-day=\"{day}\" title=\"Besoin minimal : 2 ; confortable : 3\">2/3</td>")));
+    assert!(overview.contains(&format!("cell-warning day-start\" data-day=\"{day}\" title=\"Besoin minimal : 2 ; confortable : 3\"><span class=\"cal-count-filled\">2</span><span class=\"cal-count-target\">/3</span></td>")));
     assert!(overview.contains(&format!(
-        "cell-ok\" data-day=\"{day}\" title=\"Besoin minimal : 2 ; confortable : 3\">3/3</td>"
+        "cell-ok\" data-day=\"{day}\" title=\"Besoin minimal : 2 ; confortable : 3\"><span class=\"cal-count-filled\">3</span><span class=\"cal-count-target\">/3</span></td>"
     )));
     let detail = response_text(
         request(
@@ -1510,8 +1510,8 @@ async fn staffing_thresholds_validate_settings_and_flow_into_calendars(
         .await,
     )
     .await?;
-    assert!(detail.contains("has-text-warning-dark\">matin 2/3</span>"));
-    assert!(detail.contains("has-text-success\">après-midi 3/3</span>"));
+    assert!(detail.contains("has-text-warning-dark\">matin <span class=\"cal-count-filled\">2</span><span class=\"cal-count-target\">/3</span></span>"));
+    assert!(detail.contains("has-text-success\">après-midi <span class=\"cal-count-filled\">3</span><span class=\"cal-count-target\">/3</span></span>"));
     assert!(detail.contains("data-minimal-quantity=\"2\""));
 
     let backup = database::backup_all_tables(&state.db).await?;

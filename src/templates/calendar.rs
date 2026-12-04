@@ -158,11 +158,15 @@ pub fn calendar(
                                         div .cal-day-date { (day_date) }
                                         div .cal-day-count {
                                             span class=(staffing_style(need, filled_first).text) {
-                                                (first_label_h) " " (filled_first) "/" (need.quantity)
+                                                (first_label_h) " "
+                                                span .cal-count-filled { (filled_first) }
+                                                span .cal-count-target { "/" (need.quantity) }
                                             }
                                             " "
                                             span class=(staffing_style(need, filled_second).text) {
-                                                (second_label_h) " " (filled_second) "/" (need.quantity)
+                                                (second_label_h) " "
+                                                span .cal-count-filled { (filled_second) }
+                                                span .cal-count-target { "/" (need.quantity) }
                                             }
                                         }
                                     }
@@ -451,8 +455,8 @@ pub fn calendar_editor(
                         @for a in all_poles {
                             @let show_past_param = if show_past { "?show_past=true" } else { "" };
                             a .tag.is-medium.is-link.is-light href={(p) "/calendar/" (a.slug) (show_past_param)} {
-                                span .icon { i class={"fa-solid fa-" (a.icon)} {} }
-                                "\u{00a0}" (a.name)
+                                span .icon.mr-1 { i class={"fa-solid fa-" (a.icon)} {} }
+                                span { (a.name) }
                             }
                         }
                     }
@@ -618,11 +622,17 @@ pub fn calendar_editor(
                                                     format!("day-cell has-text-centered {style_h1}{past_cls}")
                                                 };
                                                 @let threshold_title = format!("Besoin minimal : {} ; confortable : {}", need.minimal_quantity, need.quantity);
-                                                td class=(&cls_h1) data-day=(&day_str) title=(&threshold_title) { (h1) "/" (qty) }
+                                                td class=(&cls_h1) data-day=(&day_str) title=(&threshold_title) {
+                                                    span .cal-count-filled { (h1) }
+                                                    span .cal-count-target { "/" (qty) }
+                                                }
                                                 // Second half cell
                                                 @let style_h2 = staffing_style(need, *h2).cell;
                                                 @let cls_h2 = format!("day-cell has-text-centered {style_h2}{past_cls}");
-                                                td class=(&cls_h2) data-day=(&day_str) title=(&threshold_title) { (h2) "/" (qty) }
+                                                td class=(&cls_h2) data-day=(&day_str) title=(&threshold_title) {
+                                                    span .cal-count-filled { (h2) }
+                                                    span .cal-count-target { "/" (qty) }
+                                                }
                                                 // Padding cells after (for day needs in mixed days)
                                                 @for _idx in 0..pad_after {
                                                     @let cls = format!("day-cell{past_cls}");

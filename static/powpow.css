@@ -1638,7 +1638,14 @@
 }
 .cal-day-count {
   font-size: 0.7rem;
+  font-weight: normal;
+}
+.cal-count-filled {
   font-weight: bold;
+}
+.cal-count-target {
+  font-size: 0.85em;
+  font-weight: normal;
 }
 .cal-check {
   display: inline-flex;
@@ -1714,17 +1721,14 @@
 }
 .cal-table td.cell-ok {
   color: var(--bulma-success-dark);
-  font-weight: 600;
   background: var(--bulma-success-light) !important;
 }
 .cal-table td.cell-deficit {
   color: var(--bulma-danger-dark);
-  font-weight: 600;
   background: var(--bulma-danger-light) !important;
 }
 .cal-table td.cell-warning {
   color: var(--bulma-warning-dark);
-  font-weight: 600;
   background: var(--bulma-warning-light) !important;
 }
 .notification.toast {
