@@ -1,5 +1,5 @@
 use super::{NavKind, capitalize_words, page};
-use crate::models::{Need, Pole, Staff};
+use crate::models::{Need, PlannedStaff, Pole, Staff};
 use chrono::Datelike;
 use maud::{Markup, PreEscaped, html};
 use std::collections::HashMap;
@@ -30,6 +30,47 @@ fn staffing_style(need: &Need, filled: i64) -> StaffingStyle {
             text: "has-text-danger",
         }
     }
+}
+
+fn needs_title(need: &Need) -> String {
+    if need.minimal_quantity == need.quantity {
+        format!("Besoin : {}", need.quantity)
+    } else {
+        format!(
+            "Besoin minimal : {} ; confortable : {}",
+            need.minimal_quantity, need.quantity
+        )
+    }
+}
+
+fn staffing_title(need: &Need, staff: Option<&[PlannedStaff]>, first_half: bool) -> String {
+    let mut title = needs_title(need);
+    if let Some(staff) = staff {
+        let names: Vec<_> = staff
+            .iter()
+            .filter(|person| {
+                if first_half {
+                    person.first_half
+                } else {
+                    person.second_half
+                }
+            })
+            .map(|person| {
+                format!(
+                    "{} {}",
+                    capitalize_words(&person.first_name),
+                    capitalize_words(&person.last_name)
+                )
+            })
+            .collect();
+        if names.is_empty() {
+            title.push_str("\n\nAucun inscrit");
+        } else {
+            title.push_str("\n\nInscrits :\n");
+            title.push_str(&names.join("\n"));
+        }
+    }
+    title
 }
 
 #[derive(serde::Serialize)]
@@ -153,7 +194,7 @@ pub fn calendar(
                                     @let (first_label_h, second_label_h) = if need.nightly { ("soir", "nuit") } else { ("matin", "après-midi") };
                                     th .cal-day-col.has-text-centered.cal-sunday[is_sunday].cal-past[is_past].cal-today[is_today]
                                         class=(column_style) data-quantity=(need.quantity) data-minimal-quantity=(need.minimal_quantity)
-                                        title={"Besoin minimal : " (need.minimal_quantity) " ; confortable : " (need.quantity)} {
+                                        title=(needs_title(need)) {
                                         div .cal-day-name { (day_name) }
                                         div .cal-day-date { (day_date) }
                                         div .cal-day-count {
@@ -355,6 +396,7 @@ pub fn calendar_editor(
     all_poles: &[Pole],
     editable_ids: &[uuid::Uuid],
     future_needs: &[(Need, i64, i64)],
+    registered_staff: &HashMap<uuid::Uuid, Vec<PlannedStaff>>,
     prefix: &str,
     logged_in: bool,
     is_admin: bool,
@@ -621,15 +663,15 @@ pub fn calendar_editor(
                                                 } else {
                                                     format!("day-cell has-text-centered {style_h1}{past_cls}")
                                                 };
-                                                @let threshold_title = format!("Besoin minimal : {} ; confortable : {}", need.minimal_quantity, need.quantity);
-                                                td class=(&cls_h1) data-day=(&day_str) title=(&threshold_title) {
+                                                @let staff = logged_in.then(|| registered_staff.get(&need.id).map_or(&[][..], Vec::as_slice));
+                                                td class=(&cls_h1) data-day=(&day_str) title=(staffing_title(need, staff, true)) {
                                                     span .cal-count-filled { (h1) }
                                                     span .cal-count-target { "/" (qty) }
                                                 }
                                                 // Second half cell
                                                 @let style_h2 = staffing_style(need, *h2).cell;
                                                 @let cls_h2 = format!("day-cell has-text-centered {style_h2}{past_cls}");
-                                                td class=(&cls_h2) data-day=(&day_str) title=(&threshold_title) {
+                                                td class=(&cls_h2) data-day=(&day_str) title=(staffing_title(need, staff, false)) {
                                                     span .cal-count-filled { (h2) }
                                                     span .cal-count-target { "/" (qty) }
                                                 }

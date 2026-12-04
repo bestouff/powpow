@@ -442,6 +442,23 @@ pub async fn calendar_landing(
         .await
         .unwrap_or_default();
 
+    let registered_staff = if staff.is_some() {
+        let need_ids: Vec<_> = future_needs.iter().map(|(need, _, _)| need.id).collect();
+        match database::planning::staff_for_needs(&state.db, &need_ids).await {
+            Ok(staff) => staff,
+            Err(error) => {
+                error!("Error fetching registered staff: {error}");
+                return (
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    html! { p { "Impossible de charger les présences." } },
+                )
+                    .into_response();
+            }
+        }
+    } else {
+        HashMap::new()
+    };
+
     // Collect all days shown in the calendar and fetch opening day status
     let calendar_days: Vec<chrono::NaiveDate> =
         future_needs.iter().map(|(n, _, _)| n.day).collect();
@@ -455,6 +472,7 @@ pub async fn calendar_landing(
         &poles,
         &editable_ids,
         &future_needs,
+        &registered_staff,
         &prefix,
         staff.is_some(),
         is_admin,

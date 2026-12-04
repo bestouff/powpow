@@ -1,5 +1,6 @@
 use chrono::NaiveDate;
 use sqlx::{PgPool, Row};
+use std::collections::HashMap;
 use uuid::Uuid;
 
 use crate::models::{PlannedStaff, PoleDayPlanning};
@@ -57,6 +58,36 @@ pub async fn for_day(pool: &PgPool, day: NaiveDate) -> anyhow::Result<Vec<PoleDa
         }
     }
     Ok(planning)
+}
+
+/// Load registered staff for all displayed needs in one query.
+pub async fn staff_for_needs(
+    pool: &PgPool,
+    need_ids: &[Uuid],
+) -> anyhow::Result<HashMap<Uuid, Vec<PlannedStaff>>> {
+    let rows = sqlx::query(
+        "SELECT p.needs, s.id, s.first_name, s.last_name, p.first_half, p.second_half
+         FROM presence p JOIN staff s ON s.id = p.staff
+         WHERE p.needs = ANY($1) AND (p.first_half OR p.second_half)
+         ORDER BY s.last_name, s.first_name, s.id",
+    )
+    .bind(need_ids)
+    .fetch_all(pool)
+    .await?;
+    let mut staff: HashMap<Uuid, Vec<PlannedStaff>> = HashMap::new();
+    for row in rows {
+        staff
+            .entry(row.try_get("needs")?)
+            .or_default()
+            .push(PlannedStaff {
+                id: row.try_get("id")?,
+                first_name: row.try_get("first_name")?,
+                last_name: row.try_get("last_name")?,
+                first_half: row.try_get("first_half")?,
+                second_half: row.try_get("second_half")?,
+            });
+    }
+    Ok(staff)
 }
 
 #[derive(Debug, thiserror::Error)]

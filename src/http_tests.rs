@@ -1479,11 +1479,26 @@ async fn staffing_thresholds_validate_settings_and_flow_into_calendars(
     database::upsert_need(&state.db, pole.id, day, 3, 2, false).await?;
 
     // First half is exactly minimal, second is exactly comfortable.
-    for index in 0..3 {
-        let (volunteer, _) = member(&state, &format!("staffing-{index}@example.org")).await?;
+    for (name, first, second) in [
+        ("Alice", true, false),
+        ("Basile", true, true),
+        ("Chloé", false, true),
+        ("David", false, true),
+        ("Absent", false, false),
+    ] {
+        let (volunteer, _) = member(&state, &format!("staffing-{name}@example.org")).await?;
+        sqlx::query("UPDATE staff SET first_name = $1 WHERE id = $2")
+            .bind(name)
+            .bind(volunteer.id)
+            .execute(&state.db)
+            .await?;
         database::add_role(&state.db, volunteer.id, pole.id, true).await?;
-        database::upsert_presence(&state.db, need.id, volunteer.id, index < 2, true).await?;
+        database::upsert_presence(&state.db, need.id, volunteer.id, first, second).await?;
     }
+    let other_day = day.succ_opt().unwrap();
+    let other_need = database::upsert_need(&state.db, pole.id, other_day, 1, 1, false).await?;
+    database::add_role(&state.db, admin.id, pole.id, true).await?;
+    database::upsert_presence(&state.db, other_need.id, admin.id, true, false).await?;
     let overview = response_text(
         request(
             &app,
@@ -1495,10 +1510,19 @@ async fn staffing_thresholds_validate_settings_and_flow_into_calendars(
         .await,
     )
     .await?;
-    assert!(overview.contains(&format!("cell-warning day-start\" data-day=\"{day}\" title=\"Besoin minimal : 2 ; confortable : 3\"><span class=\"cal-count-filled\">2</span><span class=\"cal-count-target\">/3</span></td>")));
+    assert!(overview.contains(&format!("cell-warning day-start\" data-day=\"{day}\" title=\"Besoin minimal : 2 ; confortable : 3\n\nInscrits :\nAlice Member\nBasile Member\"><span class=\"cal-count-filled\">2</span><span class=\"cal-count-target\">/3</span></td>")));
     assert!(overview.contains(&format!(
-        "cell-ok\" data-day=\"{day}\" title=\"Besoin minimal : 2 ; confortable : 3\"><span class=\"cal-count-filled\">3</span><span class=\"cal-count-target\">/3</span></td>"
+        "cell-ok\" data-day=\"{day}\" title=\"Besoin minimal : 2 ; confortable : 3\n\nInscrits :\nBasile Member\nChloé Member\nDavid Member\"><span class=\"cal-count-filled\">3</span><span class=\"cal-count-target\">/3</span></td>"
     )));
+    assert!(overview.contains("title=\"Besoin : 1\n\nInscrits :\nTest Member\""));
+    assert!(overview.contains("title=\"Besoin : 1\n\nAucun inscrit\""));
+    assert!(!overview.contains("Absent Member"));
+    let public =
+        response_text(request(&app, "GET", "/calendar", None, serde_json::Value::Null).await)
+            .await?;
+    assert!(public.contains("title=\"Besoin : 1\""));
+    assert!(!public.contains("Alice Member"));
+    assert!(!public.contains("Inscrits :"));
     let detail = response_text(
         request(
             &app,
@@ -1513,6 +1537,28 @@ async fn staffing_thresholds_validate_settings_and_flow_into_calendars(
     assert!(detail.contains("has-text-warning-dark\">matin <span class=\"cal-count-filled\">2</span><span class=\"cal-count-target\">/3</span></span>"));
     assert!(detail.contains("has-text-success\">après-midi <span class=\"cal-count-filled\">3</span><span class=\"cal-count-target\">/3</span></span>"));
     assert!(detail.contains("data-minimal-quantity=\"2\""));
+    assert!(detail.contains("title=\"Besoin : 1\""));
+
+    // Evening/night slots use the same half-day assignments and concise needs label.
+    database::upsert_need(&state.db, pole.id, day, 3, 3, true).await?;
+    let night = response_text(
+        request(
+            &app,
+            "GET",
+            "/calendar",
+            Some(&cookie),
+            serde_json::Value::Null,
+        )
+        .await,
+    )
+    .await?;
+    assert!(night.contains("title=\"Besoin : 3\n\nInscrits :\nAlice Member\nBasile Member\""));
+    assert!(
+        night.contains(
+            "title=\"Besoin : 3\n\nInscrits :\nBasile Member\nChloé Member\nDavid Member\""
+        )
+    );
+    database::upsert_need(&state.db, pole.id, day, 3, 2, false).await?;
 
     let backup = database::backup_all_tables(&state.db).await?;
     database::upsert_need(&state.db, pole.id, day, 8, 7, true).await?;
