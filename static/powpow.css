@@ -1768,6 +1768,9 @@
 .pole-card .field {
   margin-bottom: 0.5rem;
 }
+.pole-card input[type="number"] {
+  width: 5em;
+}
 .pole-card .card-actions {
   display: flex;
   gap: 0.5rem;

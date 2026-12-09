@@ -1528,6 +1528,28 @@ function initCalendarView(prefix) {
 }
 
 // --- Block 13: Calendar editor ---
+function linkStaffingInputs(comfortable, minimal) {
+  comfortable.addEventListener("input", function () {
+    comfortable.setCustomValidity("");
+    var quantity = comfortable.valueAsNumber;
+    if (
+      !Number.isInteger(quantity) ||
+      quantity < 0 ||
+      comfortable.validity.rangeOverflow
+    ) return;
+    if (minimal.valueAsNumber === 0 || minimal.valueAsNumber > quantity) {
+      minimal.value = comfortable.value;
+    }
+  });
+  minimal.addEventListener("input", function () {
+    comfortable.setCustomValidity("");
+    if (!minimal.validity.valid) return;
+    if (minimal.valueAsNumber > comfortable.valueAsNumber) {
+      comfortable.value = minimal.value;
+    }
+  });
+}
+
 function validateStaffingInputs(comfortable, minimal) {
   comfortable.setCustomValidity("");
   if (!comfortable.reportValidity() || !minimal.reportValidity()) return false;
@@ -1605,13 +1627,13 @@ function initCalendarEditor(prefix) {
       if (canEdit) {
         card.innerHTML =
           '<div class="card-title"></div>' +
+          '<div class="field"><label class="label is-small">Besoin minimal</label>' +
+          '<div class="control"><input aria-label="Besoin minimal" class="input is-small card-minimal" type="number" min="0" max="32767" step="1" required value="' +
+          minimal + '"></div></div>' +
           '<div class="field"><label class="label is-small">Besoin confortable</label>' +
           '<div class="control"><input aria-label="Besoin confortable" class="input is-small card-qty" type="number" min="1" max="32767" step="1" required value="' +
           qty +
           '"></div></div>' +
-          '<div class="field"><label class="label is-small">Besoin minimal</label>' +
-          '<div class="control"><input aria-label="Besoin minimal" class="input is-small card-minimal" type="number" min="0" max="32767" step="1" required value="' +
-          minimal + '"></div></div>' +
           '<div class="field"><div class="nightly-switch">' +
           '<span class="side-label' +
           (nightly ? "" : " is-active") +
@@ -1634,13 +1656,13 @@ function initCalendarEditor(prefix) {
       } else {
         card.innerHTML =
           '<div class="card-title"></div>' +
+          '<div class="field"><label class="label is-small">Besoin minimal</label>' +
+          '<div class="control"><input class="input is-small card-minimal" type="number" value="' +
+          minimal + '" disabled></div></div>' +
           '<div class="field"><label class="label is-small">Besoin confortable</label>' +
           '<div class="control"><input class="input is-small card-qty" type="number" min="0" value="' +
           qty +
           '" disabled></div></div>' +
-          '<div class="field"><label class="label is-small">Besoin minimal</label>' +
-          '<div class="control"><input class="input is-small card-minimal" type="number" value="' +
-          minimal + '" disabled></div></div>' +
           '<div class="field"><div class="nightly-switch">' +
           '<span class="side-label' +
           (nightly ? "" : " is-active") +
@@ -1657,6 +1679,9 @@ function initCalendarEditor(prefix) {
       card.querySelector(".card-title").textContent = pole.name;
       if (canEdit) {
         (function (card, pole, targetDay) {
+          var comfortable = card.querySelector(".card-qty");
+          var minimal = card.querySelector(".card-minimal");
+          linkStaffingInputs(comfortable, minimal);
           var cb = card.querySelector(".nightly-cb");
           var lblDay = card.querySelector('[data-role="day"]');
           var lblNight = card.querySelector('[data-role="night"]');
@@ -1677,8 +1702,6 @@ function initCalendarEditor(prefix) {
           card
             .querySelector(".btn-card-save")
             .addEventListener("click", async function () {
-              var comfortable = card.querySelector(".card-qty");
-              var minimal = card.querySelector(".card-minimal");
               if (!validateStaffingInputs(comfortable, minimal)) return;
               var q = Number(comfortable.value);
               var n = cb.checked;
@@ -1930,6 +1953,12 @@ function initCalendarEditor(prefix) {
   }
 
   // ========== 3. Opening day modal ==========
+  document.querySelectorAll("#opening-day-needs .pole-card").forEach(function (card) {
+    linkStaffingInputs(
+      card.querySelector(".opening-qty"),
+      card.querySelector(".opening-minimal"),
+    );
+  });
   var openingDayModal = document.getElementById("opening-day-modal");
   var openingDayBtn = document.getElementById("open-add-opening-day-modal");
   var openingDayConfirm = document.getElementById("opening-day-confirm");
