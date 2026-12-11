@@ -166,11 +166,6 @@ pub fn staff_list(
                             }
                             tbody {
                                 @for (staff, latest_season) in staff_with_seasons {
-                                    @let (season_tag_class, season_display) = match latest_season {
-                                        Some(s) if *s == current_season => ("is-success", s.to_string()),
-                                        Some(s) => ("is-danger", s.to_string()),
-                                        None => ("is-light", "\u{2014}".to_string()),
-                                    };
                                     @let staff_poles = roles.iter().filter(|role| role.staff == staff.id)
                                         .map(|role| role.pole.to_string()).collect::<Vec<_>>().join(",");
                                     tr data-current-member=(current_members.contains(&staff.id))
@@ -183,7 +178,7 @@ pub fn staff_list(
                                             }
                                         }
                                         td .has-text-centered.staff-season {
-                                            span class={"tag " (season_tag_class)} { (season_display) }
+                                            (super::membership_season_pill(*latest_season, current_season))
                                         }
                                         @for pole in poles {
                                             @let role = roles.iter().find(|r| r.staff == staff.id && r.pole == pole.id);

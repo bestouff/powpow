@@ -39,6 +39,21 @@ async fn process_order(
     state: &AppState,
     user_map: &mut HashMap<String, User>,
 ) -> anyhow::Result<(usize, usize)> {
+    let campaigns = database::season_passes::campaigns(&state.db).await?;
+    if !campaigns.is_empty() && order.items.iter().any(crate::season_passes::is_pass) {
+        anyhow::ensure!(
+            order.form_slug.is_some() && order.form_type.is_some(),
+            "HelloAsso order {} has no campaign identifier; retry with full order details",
+            order.id
+        );
+    }
+    let campaign = campaigns.iter().find(|campaign| {
+        order.form_slug.as_deref() == Some(&campaign.form_slug)
+            && order.form_type.as_deref() == Some(&campaign.form_type)
+    });
+    if let Some(campaign) = campaign {
+        database::season_passes::sync_order(&state.db, campaign.id, order).await?;
+    }
     let mut user_count: usize = 0;
     let mut memberships = Vec::new();
 
@@ -173,7 +188,13 @@ async fn process_order(
             email: item_email,
 
             item_name: item.name.clone(),
-            item_type: Some(item.type_.clone()),
+            item_type: Some(
+                if campaign.is_some() && crate::season_passes::is_pass(item) {
+                    "SeasonPass".to_string()
+                } else {
+                    item.type_.clone()
+                },
+            ),
             tier_name,
             amount: Some(i32::try_from(item.amount).map_err(|_| {
                 anyhow::anyhow!("HelloAsso item {} has an out-of-range amount", item.id)

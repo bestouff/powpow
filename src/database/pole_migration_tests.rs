@@ -30,13 +30,13 @@ async fn pole_rename_preserves_existing_data_and_triggers(pool: PgPool) -> Resul
         upsert_presence(&pool, need, member, true, false).await?;
     }
     let before: serde_json::Value = sqlx::query_scalar("SELECT jsonb_build_object(
-        'poles', (SELECT jsonb_agg(to_jsonb(a) || jsonb_build_object('can_manage_operations', false) ORDER BY id) FROM ateliers a),
+        'poles', (SELECT jsonb_agg(to_jsonb(a) || jsonb_build_object('can_manage_operations', false, 'can_handle_cash', false) ORDER BY id) FROM ateliers a),
         'roles', (SELECT jsonb_agg(to_jsonb(r) - 'atelier' || jsonb_build_object('pole', r.atelier) ORDER BY staff, atelier) FROM roles r),
         'needs', (SELECT jsonb_agg(to_jsonb(n) - 'atelier' || jsonb_build_object('pole', n.atelier) ORDER BY id) FROM needs n),
         'presence', (SELECT jsonb_agg(to_jsonb(p) ORDER BY needs, staff) FROM presence p))")
         .fetch_one(&pool).await?;
 
-    assert_eq!(run_migrations(&pool).await?, 2);
+    assert_eq!(run_migrations(&pool).await?, 3);
     assert_eq!(run_migrations(&pool).await?, 0);
     let after: serde_json::Value = sqlx::query_scalar(
         "SELECT jsonb_build_object(
@@ -116,7 +116,8 @@ COPY presence ("needs", "staff", "first_half", "second_half") FROM stdin;
     assert_eq!(original_pole.slug, "atelier-legacy");
     assert_eq!(original_pole.opening_day_typical_needed, 3);
     assert_eq!(original_pole.opening_day_minimal_needed, 3);
-    assert!(!original_pole.can_manage_operations);
+    assert!(!original_pole.permissions.can_manage_operations);
+    assert!(!original_pole.permissions.can_handle_cash);
     let original_need = get_need_by_id(&pool, need).await?.unwrap();
     assert_eq!(original_need.pole, pole);
     assert_eq!(original_need.quantity, 4);

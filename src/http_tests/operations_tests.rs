@@ -18,7 +18,10 @@ async fn setup_operations(state: &AppState) -> anyhow::Result<models::Pole> {
             icon: "mountain-sun",
             needs_validation: true,
             default_nightly: false,
-            can_manage_operations: true,
+            permissions: models::PolePermissions {
+                can_manage_operations: true,
+                ..Default::default()
+            },
             opening_day_typical_needed: 2,
             opening_day_minimal_needed: 1,
             whatsapp_group_url: None,
@@ -243,7 +246,7 @@ async fn operations_setting_persists_and_revocations_apply_to_existing_sessions(
     let pole = database::get_pole_by_slug(&state.db, "operations-test")
         .await?
         .unwrap();
-    assert!(!pole.can_manage_operations);
+    assert!(!pole.permissions.can_manage_operations);
     let endpoint = format!("/api/poles/{}", pole.id);
     let (operator, cookie) = member(&state, "operator@example.org").await?;
     database::add_role(&state.db, operator.id, pole.id, true).await?;
@@ -266,6 +269,7 @@ async fn operations_setting_persists_and_revocations_apply_to_existing_sessions(
             database::get_pole_by_id(&state.db, pole.id)
                 .await?
                 .unwrap()
+                .permissions
                 .can_manage_operations,
             enabled
         );
@@ -309,7 +313,7 @@ async fn operations_setting_persists_and_revocations_apply_to_existing_sessions(
         assert!(
             pending
                 .iter()
-                .any(|(s, p)| s.id == operator.id && p.can_manage_operations)
+                .any(|(s, p)| s.id == operator.id && p.permissions.can_manage_operations)
         );
     }
     database::update_role(&state.db, operator.id, pole.id, Some(true), None).await?;
@@ -343,6 +347,7 @@ async fn operations_setting_persists_and_revocations_apply_to_existing_sessions(
         database::get_pole_by_slug(&state.db, "enabled-creation")
             .await?
             .unwrap()
+            .permissions
             .can_manage_operations
     );
     Ok(())

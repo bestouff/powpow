@@ -242,6 +242,14 @@ pub struct RequireChief(pub Staff);
 pub struct RequireAdmin(pub Staff);
 pub struct RequireGod(pub Staff);
 pub struct RequireOperations(pub Staff);
+pub struct RequireCashier(pub Staff);
+
+pub async fn can_handle_cash(state: &AppState, staff: &Staff) -> anyhow::Result<bool> {
+    if staff.is_admin || staff.is_god {
+        return Ok(true);
+    }
+    database::has_cash_role(&state.db, staff.id).await
+}
 
 pub async fn can_manage_operations(state: &AppState, staff: &Staff) -> anyhow::Result<bool> {
     if staff.is_admin || staff.is_god {
@@ -397,6 +405,30 @@ impl FromRequestParts<AppState> for RequireAdmin {
                 is_api,
             })
         }
+    }
+}
+
+impl FromRequestParts<AppState> for RequireCashier {
+    type Rejection = AuthError;
+
+    async fn from_request_parts(
+        parts: &mut Parts,
+        state: &AppState,
+    ) -> Result<Self, Self::Rejection> {
+        let staff = authenticate(parts, state).await?;
+        let kind = match can_handle_cash(state, &staff).await {
+            Ok(true) => return Ok(Self(staff)),
+            Ok(false) => AuthErrorKind::InsufficientPrivilege,
+            Err(error) => {
+                error!(%error, staff_id = %staff.id, "Cannot check cashier permission");
+                AuthErrorKind::InternalError
+            }
+        };
+        Err(AuthError {
+            kind,
+            prefix: get_prefix(parts),
+            is_api: is_api_path(parts),
+        })
     }
 }
 

@@ -7,10 +7,10 @@ use maud::html;
 use serde::Deserialize;
 use tracing::error;
 
-use crate::{AppState, auth::RequireAdmin, database, get_current_season, get_prefix, templates};
+use crate::{AppState, auth::RequireCashier, database, get_current_season, get_prefix, templates};
 
 pub async fn list_cash(
-    RequireAdmin(_staff): RequireAdmin,
+    RequireCashier(_staff): RequireCashier,
     headers: HeaderMap,
     State(state): State<AppState>,
     Query(params): Query<std::collections::HashMap<String, String>>,
@@ -63,7 +63,7 @@ pub struct CreateCashForm {
 }
 
 pub async fn create_cash(
-    RequireAdmin(admin): RequireAdmin,
+    RequireCashier(admin): RequireCashier,
     headers: HeaderMap,
     State(state): State<AppState>,
     axum::extract::Form(form): axum::extract::Form<CreateCashForm>,

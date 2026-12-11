@@ -36,6 +36,7 @@ mod public_http;
 mod qualifications;
 mod rate_limit;
 mod routes;
+mod season_passes;
 mod templates;
 mod webcam;
 
@@ -523,6 +524,18 @@ fn build_router(app_state: AppState) -> Router {
             get(routes::cash::list_cash).post(routes::cash::create_cash),
         )
         .route("/cash-import/{id}", get(routes::manual_import::cash_page))
+        .route(
+            "/api/season-pass-campaigns",
+            post(routes::season_passes::create),
+        )
+        .route(
+            "/api/season-pass-campaigns/{id}",
+            post(routes::season_passes::update).delete(routes::season_passes::delete),
+        )
+        .route(
+            "/api/season-passes/{id}/printed",
+            post(routes::season_passes::set_printed),
+        )
         .route("/api/import/staff", get(routes::manual_import::search))
         .route(
             "/api/import/online/{item_id}",

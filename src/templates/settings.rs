@@ -1,5 +1,5 @@
 use super::{NavKind, page};
-use crate::models::Pole;
+use crate::models::{Pole, SeasonPassCampaign};
 use maud::{Markup, PreEscaped, html};
 
 /// Curated list of Font Awesome 7.x solid icons suitable for pôles.
@@ -76,7 +76,7 @@ const ICON_CHOICES: &[(&str, &str)] = &[
     ("trowel", "Truelle"),
 ];
 
-pub fn settings_page(prefix: &str, poles: &[Pole]) -> Markup {
+pub fn settings_page(prefix: &str, poles: &[Pole], campaigns: &[SeasonPassCampaign]) -> Markup {
     let p = prefix;
 
     let content = html! {
@@ -96,6 +96,8 @@ pub fn settings_page(prefix: &str, poles: &[Pole]) -> Markup {
                     span .icon.mr-2 { i .fa-solid.fa-gear {} }
                     "Paramètres"
                 }
+
+                (campaign_settings(campaigns))
 
                 // ── Pôles section ────────────────────────────────────────
                 div .box {
@@ -122,6 +124,7 @@ pub fn settings_page(prefix: &str, poles: &[Pole]) -> Markup {
                                     th .has-text-centered { "Validation" }
                                     th .has-text-centered { "Nocturne" }
                                     th .has-text-centered { "Go / No-Go et état des pistes / équipements" }
+                                    th .has-text-centered { "Peut imprimer les forfaits et tenir la caisse" }
                                     th .has-text-centered { "Besoin confortable / jour" }
                                     th .has-text-centered { "Besoin minimal / jour" }
                                     th {}
@@ -133,7 +136,7 @@ pub fn settings_page(prefix: &str, poles: &[Pole]) -> Markup {
                                 }
                                 @if poles.is_empty() {
                                     tr .empty-row {
-                                        td colspan="10" .has-text-centered.has-text-grey-light.py-5 {
+                                        td colspan="11" .has-text-centered.has-text-grey-light.py-5 {
                                             "Aucun pôle défini"
                                         }
                                     }
@@ -148,6 +151,7 @@ pub fn settings_page(prefix: &str, poles: &[Pole]) -> Markup {
                     p .help.mt-2 {
                         "L'autorisation Go / No-Go permet aux membres validés du pôle de confirmer ou annuler une journée dans le planning et de modifier l'état des pistes et équipements dans « Infos du jour ». Une adhésion à jour est requise. Les administrateurs conservent ces droits."
                     }
+                    p .help.mt-2 { "L'autorisation forfaits et caisse permet aux membres validés du pôle de marquer les forfaits imprimés et de gérer les paiements espèces / chèques. Une adhésion à jour est requise. Les administrateurs conservent ces droits." }
 
                     // Add new pôle form
                     hr;
@@ -220,6 +224,12 @@ pub fn settings_page(prefix: &str, poles: &[Pole]) -> Markup {
                                     input #new-pole-operations type="checkbox";
                                     " Go / No-Go et état des pistes / équipements"
                                 }
+                            }
+                        }
+                        div .column.is-narrow {
+                            label .checkbox {
+                                input #new-pole-cash type="checkbox";
+                                " Peut imprimer les forfaits et tenir la caisse"
                             }
                         }
                         div .column.is-narrow {
@@ -310,6 +320,7 @@ pub fn settings_page(prefix: &str, poles: &[Pole]) -> Markup {
             needs_validation: row.querySelector('[data-field="needs_validation"]').checked,
             default_nightly: row.querySelector('[data-field="default_nightly"]').checked,
             can_manage_operations: row.querySelector('[data-field="can_manage_operations"]').checked,
+            can_handle_cash: row.querySelector('[data-field="can_handle_cash"]').checked,
             opening_day_typical_needed: Number(comfortable.value),
             opening_day_minimal_needed: Number(minimal.value)
         }};
@@ -327,10 +338,16 @@ pub fn settings_page(prefix: &str, poles: &[Pole]) -> Markup {
     }}
 
     // ── Direct-edit: checkboxes & number input auto-save ────────
-    document.querySelectorAll('[data-field="needs_validation"], [data-field="default_nightly"], [data-field="can_manage_operations"]')
+    document.querySelectorAll('[data-field="needs_validation"], [data-field="default_nightly"], [data-field="can_manage_operations"], [data-field="can_handle_cash"]')
         .forEach(function(cb) {{
-            cb.addEventListener("change", function() {{
-                saveField(cb.closest("tr"));
+            cb.addEventListener("change", async function() {{
+                cb.disabled = true;
+                try {{
+                    if (!await saveField(cb.closest("tr"))) cb.checked = !cb.checked;
+                }} catch (error) {{
+                    cb.checked = !cb.checked;
+                    alert("Impossible d'enregistrer l'autorisation.");
+                }} finally {{ cb.disabled = false; }}
             }});
         }});
     document.querySelectorAll('tr[data-id]')
@@ -429,6 +446,7 @@ pub fn settings_page(prefix: &str, poles: &[Pole]) -> Markup {
                 needs_validation: document.getElementById("new-pole-validation").checked,
                 default_nightly: document.getElementById("new-pole-nightly").checked,
                 can_manage_operations: document.getElementById("new-pole-operations").checked,
+                can_handle_cash: document.getElementById("new-pole-cash").checked,
                 opening_day_typical_needed: Number(comfortable.value),
                 opening_day_minimal_needed: Number(minimal.value)
             }};
@@ -579,7 +597,12 @@ fn pole_row(_prefix: &str, a: &Pole) -> Markup {
             td .has-text-centered {
                 input type="checkbox" data-field="can_manage_operations"
                     aria-label="Go / No-Go et état des pistes / équipements"
-                    checked[a.can_manage_operations];
+                    checked[a.permissions.can_manage_operations];
+            }
+            td .has-text-centered {
+                input type="checkbox" data-field="can_handle_cash"
+                    aria-label="Peut imprimer les forfaits et tenir la caisse"
+                    checked[a.permissions.can_handle_cash];
             }
             // Daily staffing thresholds auto-save together.
             td .has-text-centered {
@@ -609,6 +632,37 @@ fn pole_row(_prefix: &str, a: &Pole) -> Markup {
                     }
                     button .button.is-danger.is-outlined.pole-delete-btn {
                         span .icon { i .fa-solid.fa-trash {} }
+                    }
+                }
+            }
+        }
+    }
+}
+
+fn campaign_settings(campaigns: &[SeasonPassCampaign]) -> Markup {
+    html! {
+        section .box #season-pass-campaigns {
+            h2 .title.is-4 { "Campagnes de forfaits saison" }
+            p .help.mb-4 { "Les achats de ces campagnes HelloAsso sont importés comme forfaits. La saison est l'année de fin (par exemple 2027 pour 2026–2027). Enregistrez la campagne avant de synchroniser les achats." }
+            div .table-container {
+                table .table.is-fullwidth {
+                    thead { tr { th { "Saison" } th { "URL HelloAsso" } th { "Actions" } } }
+                    tbody {
+                        @for campaign in campaigns {
+                            tr data-campaign-id=(campaign.id) {
+                                td { input .input.campaign-season type="number" min="2000" max="9999" required value=(campaign.season) aria-label="Saison"; }
+                                td { input .input.campaign-url type="url" required value=(campaign.url) aria-label="URL HelloAsso"; }
+                                td { div .buttons.are-small {
+                                    button .button.is-link.campaign-save type="button" { "Enregistrer" }
+                                    button .button.is-danger.is-outlined.campaign-delete type="button" { "Supprimer" }
+                                } }
+                            }
+                        }
+                        tr data-campaign-id="" {
+                            td { input .input.campaign-season type="number" min="2000" max="9999" required value=(crate::get_current_season()) aria-label="Saison de la nouvelle campagne"; }
+                            td { input .input.campaign-url type="url" required placeholder="https://www.helloasso.com/associations/…" aria-label="URL HelloAsso de la nouvelle campagne"; }
+                            td { button .button.is-success.campaign-save type="button" { "Ajouter" } }
+                        }
                     }
                 }
             }

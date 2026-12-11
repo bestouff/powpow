@@ -304,6 +304,14 @@ impl FromRow<'_, sqlx::postgres::PgRow> for Session {
 }
 
 // Pôle model
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize)]
+pub struct PolePermissions {
+    #[serde(default)]
+    pub can_manage_operations: bool,
+    #[serde(default)]
+    pub can_handle_cash: bool,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Pole {
     pub id: uuid::Uuid,
@@ -311,7 +319,8 @@ pub struct Pole {
     pub slug: String,
     pub needs_validation: bool,
     pub default_nightly: bool,
-    pub can_manage_operations: bool,
+    #[serde(flatten)]
+    pub permissions: PolePermissions,
     pub icon: String,
     /// Comfortable daily staffing target.
     pub opening_day_typical_needed: i16,
@@ -327,7 +336,10 @@ impl FromRow<'_, sqlx::postgres::PgRow> for Pole {
             slug: row.try_get("slug")?,
             needs_validation: row.try_get("needs_validation")?,
             default_nightly: row.try_get("default_nightly")?,
-            can_manage_operations: row.try_get("can_manage_operations")?,
+            permissions: PolePermissions {
+                can_manage_operations: row.try_get("can_manage_operations")?,
+                can_handle_cash: row.try_get("can_handle_cash")?,
+            },
             icon: row.try_get("icon")?,
             opening_day_typical_needed: row.try_get("opening_day_typical_needed")?,
             opening_day_minimal_needed: row.try_get("opening_day_minimal_needed")?,
@@ -553,6 +565,10 @@ pub struct HelloAssoTokenResponse {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct HelloAssoOrder {
     pub id: i64,
+    #[serde(rename = "formSlug")]
+    pub form_slug: Option<String>,
+    #[serde(rename = "formType")]
+    pub form_type: Option<String>,
     pub date: DateTime<Utc>,
     pub amount: HelloAssoAmount,
     pub payer: HelloAssoUser,
@@ -573,6 +589,7 @@ pub struct HelloAssoOrderItem {
     pub tier_id: Option<i64>,
     #[serde(rename = "tierDescription")]
     pub tier_description: Option<String>,
+    pub discount: Option<HelloAssoDiscount>,
     pub user: Option<HelloAssoUser>,
     #[serde(rename = "customFields", default)]
     pub custom_fields: Vec<HelloAssoCustomField>,
@@ -585,6 +602,35 @@ pub struct HelloAssoCustomField {
     #[serde(rename = "type")]
     pub type_: String,
     pub answer: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct HelloAssoDiscount {
+    pub code: Option<String>,
+}
+
+#[derive(Debug, Clone, sqlx::FromRow)]
+pub struct SeasonPassCampaign {
+    pub id: uuid::Uuid,
+    pub season: i16,
+    pub url: String,
+    pub form_type: String,
+    pub form_slug: String,
+}
+
+#[derive(Debug, sqlx::FromRow)]
+pub struct SeasonPass {
+    pub id: uuid::Uuid,
+    pub userid: uuid::Uuid,
+    pub season: i16,
+    pub tariff: String,
+    pub promo: Option<String>,
+    pub printed: bool,
+    pub first_name: String,
+    pub last_name: String,
+    pub email: String,
+    pub latest_membership_season: Option<i16>,
+    pub registered_this_season: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

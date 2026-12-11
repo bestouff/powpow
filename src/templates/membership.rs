@@ -169,6 +169,7 @@ pub fn membership_list_with_filters(
                                         Some("Donation") => ("Don", "is-info"),
                                         Some("Membership") => ("Adhésion", "is-primary"),
                                         Some("Registration") => ("Forfait", "is-link"),
+                                        Some("SeasonPass") => ("Forfait saison", "is-link"),
                                         _ => ("?", "is-light"),
                                     };
                                     @let amount = membership.amount.map_or_else(
@@ -190,7 +191,9 @@ pub fn membership_list_with_filters(
                                         td { (order_date) }
                                         td { span class={"tag " (season_tag_class)} { (season) } }
                                         td {
-                                            @if matches!(membership.item_type.as_deref(), Some("Registration" | "Donation")) {
+                                            @if membership.item_type.as_deref() == Some("SeasonPass") {
+                                                a .tag.is-link.is-light href={(p) "/today#season-pass-recipients"} { "Forfaits saison" }
+                                            } @else if matches!(membership.item_type.as_deref(), Some("Registration" | "Donation")) {
                                                 span .tag.is-light { "Ignoré" }
                                             } @else if membership_with_status.is_double_subscription {
                                                 @if let Some(sid) = membership_with_status.staff_id {

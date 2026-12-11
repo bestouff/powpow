@@ -4,7 +4,9 @@ use maud::{Markup, html};
 use super::{NavKind, page};
 use crate::{
     forecast::Forecast,
-    models::{Equipment, EquipmentStatus, EquipmentType, OpeningDayStatus, PoleDayPlanning},
+    models::{
+        Equipment, EquipmentStatus, EquipmentType, OpeningDayStatus, PoleDayPlanning, SeasonPass,
+    },
 };
 
 pub struct TodayPage<'a> {
@@ -15,6 +17,9 @@ pub struct TodayPage<'a> {
     pub forecast: Option<&'a Forecast>,
     pub tomorrow_pdf: Option<NaiveDate>,
     pub can_manage_operations: bool,
+    pub season_passes: &'a [SeasonPass],
+    pub season: i16,
+    pub can_handle_cash: bool,
 }
 
 pub fn today_page(prefix: &str, data: &TodayPage<'_>) -> Markup {
@@ -26,8 +31,12 @@ pub fn today_page(prefix: &str, data: &TodayPage<'_>) -> Markup {
         forecast,
         tomorrow_pdf,
         can_manage_operations,
+        season_passes,
+        season,
+        can_handle_cash,
     } = data;
     let content = html! {
+        div #notification-container {}
         section .section #today-page {
             div .container {
                 div .level {
@@ -85,6 +94,7 @@ pub fn today_page(prefix: &str, data: &TodayPage<'_>) -> Markup {
                     (pdf_button(prefix, (!planning.is_empty()).then_some(today), "Planning d’aujourd’hui (PDF)", "Pas d’activité aujourd’hui"))
                     (pdf_button(prefix, tomorrow_pdf, "Planning de demain (PDF)", "Pas d’activité demain"))
                 }
+                (pass_recipients(prefix, season_passes, season, can_handle_cash))
             }
         }
     };
@@ -97,6 +107,61 @@ pub fn today_page(prefix: &str, data: &TodayPage<'_>) -> Markup {
         content,
         html! {},
     )
+}
+
+fn pass_recipients(
+    prefix: &str,
+    passes: &[SeasonPass],
+    season: i16,
+    can_handle_cash: bool,
+) -> Markup {
+    html! {
+        section #season-pass-recipients .mt-6 {
+            h2 .title.is-4 { "Forfaits saison " (season) }
+            @if can_handle_cash {
+                a .button.is-link.is-outlined.mb-4 href={(prefix) "/cash"} { "Paiements espèces / chèques" }
+            }
+            @if passes.is_empty() {
+                p .has-text-grey { "Aucun forfait pour cette saison." }
+            } @else {
+                div .table-container {
+                    table .table.is-fullwidth {
+                        thead { tr {
+                            th scope="col" { "Bénéficiaire" }
+                            th scope="col" { "Email" }
+                            th scope="col" { "Saison" }
+                            th scope="col" { "Tarif" }
+                            th scope="col" { "Code promo" }
+                            th scope="col" { "Dernière adhésion" }
+                            th scope="col" { "Inscrit au planning cette saison" }
+                            th scope="col" { "Imprimé" }
+                        } }
+                        tbody {
+                            @for pass in passes {
+                                tr .season-pass-printed[pass.printed] data-pass-id=(pass.id) {
+                                    td { a href={(prefix) "/person/" (pass.userid)} { (pass.first_name) " " (pass.last_name) } }
+                                    td { (pass.email) }
+                                    td { (pass.season) }
+                                    td { (pass.tariff) }
+                                    td { (pass.promo.as_deref().unwrap_or("—")) }
+                                    td { (super::membership_season_pill(pass.latest_membership_season, season)) }
+                                    td {
+                                        span class={"tag " (if pass.registered_this_season { "is-success" } else { "is-light" })} {
+                                            (if pass.registered_this_season { "Oui" } else { "Non" })
+                                        }
+                                    }
+                                    td {
+                                        input .season-pass-print type="checkbox" checked[pass.printed] disabled[!can_handle_cash]
+                                            aria-label={"Forfait imprimé : " (pass.first_name) " " (pass.last_name)};
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
 }
 
 fn pdf_button(prefix: &str, day: Option<NaiveDate>, label: &str, empty_label: &str) -> Markup {

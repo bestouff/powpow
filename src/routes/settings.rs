@@ -7,7 +7,9 @@ use axum::{
 use serde::Deserialize;
 use tracing::error;
 
-use crate::{AppState, auth::RequireAdmin, database, get_prefix, templates};
+use crate::{
+    AppState, auth::RequireAdmin, database, get_prefix, models::PolePermissions, templates,
+};
 
 pub async fn settings_page_handler(
     RequireAdmin(_staff): RequireAdmin,
@@ -15,8 +17,22 @@ pub async fn settings_page_handler(
     State(state): State<AppState>,
 ) -> impl IntoResponse {
     let prefix = get_prefix(&headers);
-    let poles = database::get_all_poles(&state.db).await.unwrap_or_default();
-    templates::settings_page(&prefix, &poles)
+    match tokio::try_join!(
+        database::get_all_poles(&state.db),
+        database::season_passes::campaigns(&state.db)
+    ) {
+        Ok((poles, campaigns)) => {
+            templates::settings_page(&prefix, &poles, &campaigns).into_response()
+        }
+        Err(error) => {
+            error!(%error, "Cannot load settings");
+            (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "Impossible de charger les paramètres.",
+            )
+                .into_response()
+        }
+    }
 }
 
 #[derive(Debug, Deserialize)]
@@ -26,8 +42,8 @@ pub struct CreatePoleRequest {
     icon: String,
     needs_validation: bool,
     default_nightly: bool,
-    #[serde(default)]
-    can_manage_operations: bool,
+    #[serde(flatten)]
+    permissions: PolePermissions,
     opening_day_typical_needed: i16,
     opening_day_minimal_needed: i16,
     whatsapp_group_url: Option<String>,
@@ -98,7 +114,7 @@ pub async fn api_create_pole(
             icon: payload.icon.trim(),
             needs_validation: payload.needs_validation,
             default_nightly: payload.default_nightly,
-            can_manage_operations: payload.can_manage_operations,
+            permissions: payload.permissions,
             opening_day_typical_needed: payload.opening_day_typical_needed,
             opening_day_minimal_needed: payload.opening_day_minimal_needed,
             whatsapp_group_url: whatsapp_group_url.as_deref(),
@@ -113,8 +129,11 @@ pub async fn api_create_pole(
                 &format!("{} {}", admin.first_name, admin.last_name),
                 "Création pôle",
                 &format!(
-                    "name={} slug={} operations={}",
-                    pole.name, pole.slug, pole.can_manage_operations
+                    "name={} slug={} operations={} cash={}",
+                    pole.name,
+                    pole.slug,
+                    pole.permissions.can_manage_operations,
+                    pole.permissions.can_handle_cash
                 ),
             )
             .await;
@@ -177,7 +196,7 @@ pub async fn api_update_pole(
             icon: payload.icon.trim(),
             needs_validation: payload.needs_validation,
             default_nightly: payload.default_nightly,
-            can_manage_operations: payload.can_manage_operations,
+            permissions: payload.permissions,
             opening_day_typical_needed: payload.opening_day_typical_needed,
             opening_day_minimal_needed: payload.opening_day_minimal_needed,
             whatsapp_group_url: whatsapp_group_url.as_deref(),
@@ -192,7 +211,7 @@ pub async fn api_update_pole(
                 &format!("{} {}", admin.first_name, admin.last_name),
                 "Modification pôle",
                 &format!(
-                    "id={} name={} slug={} icon={} validation={} nightly={} comfortable={} minimal={} whatsapp={} operations={}",
+                    "id={} name={} slug={} icon={} validation={} nightly={} comfortable={} minimal={} whatsapp={} operations={} cash={}",
                     pole.id,
                     pole.name,
                     pole.slug,
@@ -202,7 +221,8 @@ pub async fn api_update_pole(
                     pole.opening_day_typical_needed,
                     pole.opening_day_minimal_needed,
                     pole.whatsapp_group_url.is_some(),
-                    pole.can_manage_operations,
+                    pole.permissions.can_manage_operations,
+                    pole.permissions.can_handle_cash,
                 ),
             )
             .await;

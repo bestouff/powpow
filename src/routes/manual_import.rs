@@ -8,7 +8,7 @@ use serde::Deserialize;
 
 use crate::{
     AppState,
-    auth::RequireAdmin,
+    auth::{RequireAdmin, RequireCashier},
     auto_import::Source,
     database::manual_import::{self as store, Error},
     get_prefix,
@@ -69,7 +69,7 @@ pub async fn online_page(
 }
 
 pub async fn cash_page(
-    RequireAdmin(_admin): RequireAdmin,
+    RequireCashier(_staff): RequireCashier,
     headers: HeaderMap,
     State(state): State<AppState>,
     Path(id): Path<uuid::Uuid>,
@@ -86,7 +86,7 @@ pub struct SearchQuery {
 }
 
 pub async fn search(
-    RequireAdmin(_admin): RequireAdmin,
+    RequireCashier(staff): RequireCashier,
     State(state): State<AppState>,
     Query(query): Query<SearchQuery>,
 ) -> Response {
@@ -98,6 +98,13 @@ pub async fn search(
     let Some(source) = source else {
         return failure(&Error::Invalid("Source d'adhésion invalide.".into()));
     };
+    if matches!(source, Source::HelloAsso(_)) && !staff.is_admin && !staff.is_god {
+        return (
+            StatusCode::FORBIDDEN,
+            Json(serde_json::json!({"error": "Accès réservé aux administrateurs."})),
+        )
+            .into_response();
+    }
     let mut connection = match state.db.acquire().await {
         Ok(connection) => connection,
         Err(error) => return failure(&Error::Database(error)),
@@ -138,7 +145,7 @@ pub async fn online_submit(
 }
 
 pub async fn cash_submit(
-    RequireAdmin(admin): RequireAdmin,
+    RequireCashier(admin): RequireCashier,
     State(state): State<AppState>,
     Path(id): Path<uuid::Uuid>,
     Json(request): Json<ImportRequest>,

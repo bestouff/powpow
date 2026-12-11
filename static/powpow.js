@@ -53,6 +53,8 @@ document.addEventListener("DOMContentLoaded", function () {
   initWebcamExport(prefix);
   initHomeWebcam(prefix);
   initToday();
+  initSeasonPasses(prefix);
+  initSeasonPassCampaigns(prefix);
 });
 
 async function initWebcamExport(prefix) {
@@ -231,6 +233,60 @@ function initToday() {
   }
   window.setInterval(refresh, interval);
   document.addEventListener("visibilitychange", refresh);
+}
+
+function initSeasonPasses(prefix) {
+  document.querySelectorAll(".season-pass-print:not(:disabled)").forEach(function (checkbox) {
+    checkbox.addEventListener("change", async function () {
+      const row = checkbox.closest("tr");
+      const previous = !checkbox.checked;
+      checkbox.disabled = true;
+      try {
+        const response = await fetch(prefix + "/api/season-passes/" + row.dataset.passId + "/printed", {
+          method: "POST",
+          headers: {"Content-Type": "application/json"},
+          body: JSON.stringify({printed: checkbox.checked})
+        });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || "Impossible d'enregistrer l'impression.");
+        checkbox.checked = data.printed;
+        row.classList.toggle("season-pass-printed", data.printed);
+      } catch (error) {
+        checkbox.checked = previous;
+        showNotification(error.message, "danger");
+      } finally {
+        checkbox.disabled = false;
+      }
+    });
+  });
+}
+
+function initSeasonPassCampaigns(prefix) {
+  document.querySelectorAll("#season-pass-campaigns button").forEach(function (button) {
+    button.addEventListener("click", async function () {
+      const row = button.closest("tr");
+      const deleting = button.classList.contains("campaign-delete");
+      const season = row.querySelector(".campaign-season");
+      const url = row.querySelector(".campaign-url");
+      if (!deleting && (!season.reportValidity() || !url.reportValidity())) return;
+      button.disabled = true;
+      try {
+        const response = await fetch(prefix + "/api/season-pass-campaigns" + (row.dataset.campaignId ? "/" + row.dataset.campaignId : ""), {
+          method: deleting ? "DELETE" : "POST",
+          headers: {"Content-Type": "application/json"},
+          body: deleting ? undefined : JSON.stringify({season: Number(season.value), url: url.value})
+        });
+        if (!response.ok) {
+          const data = await response.json();
+          throw new Error(data.error || "Impossible d'enregistrer la campagne.");
+        }
+        window.location.reload();
+      } catch (error) {
+        showNotification(error.message, "danger");
+        button.disabled = false;
+      }
+    });
+  });
 }
 
 function initHomeWebcam(prefix) {

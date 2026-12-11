@@ -57,7 +57,7 @@ pub async fn list_users(
 
                 let is_non_membership = matches!(
                     membership.item_type.as_deref(),
-                    Some("Registration" | "Donation")
+                    Some("Registration" | "SeasonPass" | "Donation")
                 );
 
                 // Update stats (skip non-membership items: Forfait, Don)
@@ -123,12 +123,12 @@ pub async fn list_users(
                 let a_actionable = a.1.staff_id.is_none()
                     && !matches!(
                         a.1.membership.item_type.as_deref(),
-                        Some("Registration" | "Donation")
+                        Some("Registration" | "SeasonPass" | "Donation")
                     );
                 let b_actionable = b.1.staff_id.is_none()
                     && !matches!(
                         b.1.membership.item_type.as_deref(),
-                        Some("Registration" | "Donation")
+                        Some("Registration" | "SeasonPass" | "Donation")
                     );
                 // Actionable items first, then by date descending
                 match b_actionable.cmp(&a_actionable) {

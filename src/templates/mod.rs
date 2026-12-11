@@ -83,6 +83,15 @@ pub fn membership_notice(association_slug: &str, is_admin: bool) -> Markup {
     }
 }
 
+fn membership_season_pill(latest_season: Option<i16>, current_season: i16) -> Markup {
+    let (class, label) = match latest_season {
+        Some(season) if season == current_season => ("is-success", season.to_string()),
+        Some(season) => ("is-danger", season.to_string()),
+        None => ("is-light", "—".to_string()),
+    };
+    html! { span class={"tag " (class)} title="Dernière saison d'adhésion" { (label) } }
+}
+
 /// Cached navbar content block, shared across all pages.
 static NAVBAR_BLOCK: std::sync::RwLock<Option<ContentBlock>> = std::sync::RwLock::new(None);
 
