@@ -311,6 +311,7 @@ pub struct Pole {
     pub slug: String,
     pub needs_validation: bool,
     pub default_nightly: bool,
+    pub can_manage_operations: bool,
     pub icon: String,
     /// Comfortable daily staffing target.
     pub opening_day_typical_needed: i16,
@@ -326,6 +327,7 @@ impl FromRow<'_, sqlx::postgres::PgRow> for Pole {
             slug: row.try_get("slug")?,
             needs_validation: row.try_get("needs_validation")?,
             default_nightly: row.try_get("default_nightly")?,
+            can_manage_operations: row.try_get("can_manage_operations")?,
             icon: row.try_get("icon")?,
             opening_day_typical_needed: row.try_get("opening_day_typical_needed")?,
             opening_day_minimal_needed: row.try_get("opening_day_minimal_needed")?,

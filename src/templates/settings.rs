@@ -121,6 +121,7 @@ pub fn settings_page(prefix: &str, poles: &[Pole]) -> Markup {
                                     th { "Groupe WhatsApp" }
                                     th .has-text-centered { "Validation" }
                                     th .has-text-centered { "Nocturne" }
+                                    th .has-text-centered { "Go / No-Go et état des pistes / équipements" }
                                     th .has-text-centered { "Besoin confortable / jour" }
                                     th .has-text-centered { "Besoin minimal / jour" }
                                     th {}
@@ -132,7 +133,7 @@ pub fn settings_page(prefix: &str, poles: &[Pole]) -> Markup {
                                 }
                                 @if poles.is_empty() {
                                     tr .empty-row {
-                                        td colspan="8" .has-text-centered.has-text-grey-light.py-5 {
+                                        td colspan="10" .has-text-centered.has-text-grey-light.py-5 {
                                             "Aucun pôle défini"
                                         }
                                     }
@@ -143,6 +144,9 @@ pub fn settings_page(prefix: &str, poles: &[Pole]) -> Markup {
 
                     p .help.mt-2 {
                         "Dans WhatsApp, ouvrez les infos du groupe, puis « Inviter via un lien ». Copiez le lien d'invitation ici. Laissez le champ vide si le pôle n'a pas de groupe."
+                    }
+                    p .help.mt-2 {
+                        "L'autorisation Go / No-Go permet aux membres validés du pôle de confirmer ou annuler une journée dans le planning et de modifier l'état des pistes et équipements dans « Infos du jour ». Une adhésion à jour est requise. Les administrateurs conservent ces droits."
                     }
 
                     // Add new pôle form
@@ -207,6 +211,14 @@ pub fn settings_page(prefix: &str, poles: &[Pole]) -> Markup {
                                         input #new-pole-nightly type="checkbox";
                                         " Par défaut"
                                     }
+                                }
+                            }
+                        }
+                        div .column.is-narrow {
+                            div .field {
+                                label .checkbox {
+                                    input #new-pole-operations type="checkbox";
+                                    " Go / No-Go et état des pistes / équipements"
                                 }
                             }
                         }
@@ -297,6 +309,7 @@ pub fn settings_page(prefix: &str, poles: &[Pole]) -> Markup {
             whatsapp_group_url: row.dataset.whatsappGroupUrl,
             needs_validation: row.querySelector('[data-field="needs_validation"]').checked,
             default_nightly: row.querySelector('[data-field="default_nightly"]').checked,
+            can_manage_operations: row.querySelector('[data-field="can_manage_operations"]').checked,
             opening_day_typical_needed: Number(comfortable.value),
             opening_day_minimal_needed: Number(minimal.value)
         }};
@@ -314,7 +327,7 @@ pub fn settings_page(prefix: &str, poles: &[Pole]) -> Markup {
     }}
 
     // ── Direct-edit: checkboxes & number input auto-save ────────
-    document.querySelectorAll('[data-field="needs_validation"], [data-field="default_nightly"]')
+    document.querySelectorAll('[data-field="needs_validation"], [data-field="default_nightly"], [data-field="can_manage_operations"]')
         .forEach(function(cb) {{
             cb.addEventListener("change", function() {{
                 saveField(cb.closest("tr"));
@@ -415,6 +428,7 @@ pub fn settings_page(prefix: &str, poles: &[Pole]) -> Markup {
                 whatsapp_group_url: document.getElementById("new-pole-whatsapp").value.trim(),
                 needs_validation: document.getElementById("new-pole-validation").checked,
                 default_nightly: document.getElementById("new-pole-nightly").checked,
+                can_manage_operations: document.getElementById("new-pole-operations").checked,
                 opening_day_typical_needed: Number(comfortable.value),
                 opening_day_minimal_needed: Number(minimal.value)
             }};
@@ -561,6 +575,11 @@ fn pole_row(_prefix: &str, a: &Pole) -> Markup {
             td .has-text-centered {
                 input type="checkbox" data-field="default_nightly"
                     checked[a.default_nightly];
+            }
+            td .has-text-centered {
+                input type="checkbox" data-field="can_manage_operations"
+                    aria-label="Go / No-Go et état des pistes / équipements"
+                    checked[a.can_manage_operations];
             }
             // Daily staffing thresholds auto-save together.
             td .has-text-centered {

@@ -1026,6 +1026,15 @@ function cycleEquipment(el) {
       el.className = "button is-small equip-cycle-btn " + info.cls;
       el.textContent = info.label;
       el.dataset.status = d.status;
+      var section = el.closest("#today-page section.box");
+      if (section) {
+        var buttons = section.querySelectorAll(".equip-cycle-btn");
+        var open = section.querySelectorAll('.equip-cycle-btn[data-status="open"]').length;
+        var partial = section.querySelectorAll('.equip-cycle-btn[data-status="partial"]').length;
+        var count = section.querySelector(".today-equipment-count");
+        count.textContent = open + " / " + buttons.length + " " + count.dataset.opened +
+          (partial > 0 ? " · " + partial + " " + count.dataset.partial : "");
+      }
     })
     .catch(function (err) {
       alert("Erreur: " + err.message);
@@ -1804,9 +1813,9 @@ function initCalendarEditor(prefix) {
   var needDaysSet = new Set();
   var addSelectedDay = null;
 
-  document
-    .getElementById("open-add-modal")
-    .addEventListener("click", function () {
+  var openAddModal = document.getElementById("open-add-modal");
+  if (openAddModal) {
+    openAddModal.addEventListener("click", function () {
       addModal.classList.add("is-active");
       if (!calendarInitialised) {
         calendarInitialised = true;
@@ -1817,6 +1826,7 @@ function initCalendarEditor(prefix) {
         fetchNeedDays();
       }
     });
+  }
   document
     .getElementById("close-add-modal")
     .addEventListener("click", function () {

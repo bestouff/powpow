@@ -12,7 +12,7 @@ use tracing::error;
 
 use crate::{
     AppState,
-    auth::{RequireAdmin, RequireChief, RequireGod, RequireStaff},
+    auth::{RequireAdmin, RequireChief, RequireGod, RequireOperations, RequireStaff},
     check_automation_token, database, get_prefix, resolve_staff_if_god, send_notification_email,
     templates,
 };
@@ -531,7 +531,7 @@ pub async fn restore_database(
 // ── Equipment API ────────────────────────────────────────────────────
 
 pub async fn api_cycle_equipment(
-    RequireAdmin(_admin): RequireAdmin,
+    RequireOperations(_staff): RequireOperations,
     State(state): State<AppState>,
     axum::extract::Path(equipment_id): axum::extract::Path<uuid::Uuid>,
 ) -> impl IntoResponse {

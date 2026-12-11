@@ -483,21 +483,28 @@ async function clearExpiredStaffRoles(button) {
 
 /// Render a single equipment status row with a clickable 3-state button.
 fn equipment_toggle(prefix: &str, eq: &Equipment) -> Markup {
+    html! {
+        div .field.is-flex.is-align-items-center.is-justify-content-space-between.mb-2 {
+            span { (eq.name) }
+            (equipment_status_button(prefix, eq))
+        }
+    }
+}
+
+pub(super) fn equipment_status_button(prefix: &str, eq: &Equipment) -> Markup {
     let (btn_class, label) = match eq.status {
         EquipmentStatus::Open => ("is-success", "Ouvert"),
         EquipmentStatus::Closed => ("is-danger", "Fermé"),
         EquipmentStatus::Partial => ("is-warning", "Partiel"),
     };
     html! {
-        div .field.is-flex.is-align-items-center.is-justify-content-space-between.mb-2 {
-            span { (eq.name) }
-            button class={"button is-small equip-cycle-btn " (btn_class)}
-                data-id=(eq.id)
-                data-prefix=(prefix)
-                data-status=(eq.status)
-                onclick="cycleEquipment(this)" {
-                (label)
-            }
+        button class={"button is-small equip-cycle-btn " (btn_class)}
+            type="button" aria-label={"Modifier l'état de " (eq.name)}
+            data-id=(eq.id)
+            data-prefix=(prefix)
+            data-status=(eq.status)
+            onclick="cycleEquipment(this)" {
+            (label)
         }
     }
 }

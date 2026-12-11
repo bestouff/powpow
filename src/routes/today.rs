@@ -9,7 +9,7 @@ use maud::html;
 use crate::{AppState, auth::RequireStaff, database, get_prefix, templates};
 
 pub async fn page(
-    RequireStaff(_staff): RequireStaff,
+    RequireStaff(staff): RequireStaff,
     headers: HeaderMap,
     State(state): State<AppState>,
 ) -> Response {
@@ -21,17 +21,21 @@ pub async fn page(
         database::get_opening_days_for_dates(&state.db, &dates),
         database::get_all_equipments(&state.db),
         database::planning::has_activity(&state.db, tomorrow),
+        crate::auth::can_manage_operations(&state, &staff),
     ) {
-        Ok((planning, opening_days, equipments, tomorrow_has_activity)) => (
+        Ok((planning, opening_days, equipments, tomorrow_has_activity, can_manage_operations)) => (
             [(header::CACHE_CONTROL, "private, no-store")],
             templates::today_page(
                 &get_prefix(&headers),
-                today,
-                &planning,
-                opening_days.first().map(|day| day.status),
-                &equipments,
-                state.forecast.for_date(today).as_ref(),
-                tomorrow_has_activity.then_some(tomorrow),
+                &templates::TodayPage {
+                    today,
+                    planning: &planning,
+                    opening_status: opening_days.first().map(|day| day.status),
+                    equipments: &equipments,
+                    forecast: state.forecast.for_date(today).as_ref(),
+                    tomorrow_pdf: tomorrow_has_activity.then_some(tomorrow),
+                    can_manage_operations,
+                },
             ),
         )
             .into_response(),

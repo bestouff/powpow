@@ -615,6 +615,19 @@ pub async fn get_all_poles(pool: &PgPool) -> Result<Vec<Pole>> {
     Ok(poles)
 }
 
+/// Whether a validated pôle role grants opening and equipment status management.
+pub async fn has_operations_role(pool: &PgPool, staff: uuid::Uuid) -> Result<bool> {
+    Ok(sqlx::query_scalar(
+        "SELECT EXISTS (
+            SELECT 1 FROM roles r JOIN poles p ON p.id = r.pole
+            WHERE r.staff = $1 AND r.validated AND p.can_manage_operations
+        )",
+    )
+    .bind(staff)
+    .fetch_one(pool)
+    .await?)
+}
+
 /// Check whether a chief and a staff member share a pôle, optionally a specific one.
 pub async fn chief_manages_staff(
     pool: &PgPool,
@@ -2491,7 +2504,7 @@ pub async fn get_pending_validations(
     let rows = if let Some(pole_ids) = chief_of_poles {
         sqlx::query(
             r"
-            SELECT s.*, a.id AS a_id, a.name AS a_name, a.slug AS a_slug, a.icon AS a_icon, a.needs_validation AS a_needs_validation, a.default_nightly AS a_default_nightly, a.opening_day_typical_needed AS a_opening_day_typical_needed, a.opening_day_minimal_needed AS a_opening_day_minimal_needed, a.whatsapp_group_url AS a_whatsapp_group_url
+            SELECT s.*, a.id AS a_id, a.name AS a_name, a.slug AS a_slug, a.icon AS a_icon, a.needs_validation AS a_needs_validation, a.default_nightly AS a_default_nightly, a.opening_day_typical_needed AS a_opening_day_typical_needed, a.opening_day_minimal_needed AS a_opening_day_minimal_needed, a.whatsapp_group_url AS a_whatsapp_group_url, a.can_manage_operations AS a_can_manage_operations
             FROM roles r
             JOIN staff s ON s.id = r.staff
             JOIN poles a ON a.id = r.pole
@@ -2505,7 +2518,7 @@ pub async fn get_pending_validations(
     } else {
         sqlx::query(
             r"
-            SELECT s.*, a.id AS a_id, a.name AS a_name, a.slug AS a_slug, a.icon AS a_icon, a.needs_validation AS a_needs_validation, a.default_nightly AS a_default_nightly, a.opening_day_typical_needed AS a_opening_day_typical_needed, a.opening_day_minimal_needed AS a_opening_day_minimal_needed, a.whatsapp_group_url AS a_whatsapp_group_url
+            SELECT s.*, a.id AS a_id, a.name AS a_name, a.slug AS a_slug, a.icon AS a_icon, a.needs_validation AS a_needs_validation, a.default_nightly AS a_default_nightly, a.opening_day_typical_needed AS a_opening_day_typical_needed, a.opening_day_minimal_needed AS a_opening_day_minimal_needed, a.whatsapp_group_url AS a_whatsapp_group_url, a.can_manage_operations AS a_can_manage_operations
             FROM roles r
             JOIN staff s ON s.id = r.staff
             JOIN poles a ON a.id = r.pole
@@ -2540,6 +2553,7 @@ pub async fn get_pending_validations(
             slug: row.try_get("a_slug")?,
             needs_validation: row.try_get("a_needs_validation")?,
             default_nightly: row.try_get("a_default_nightly")?,
+            can_manage_operations: row.try_get("a_can_manage_operations")?,
             icon: row.try_get("a_icon")?,
             opening_day_typical_needed: row.try_get("a_opening_day_typical_needed")?,
             opening_day_minimal_needed: row.try_get("a_opening_day_minimal_needed")?,
@@ -3244,6 +3258,7 @@ pub struct PoleSettings<'a> {
     pub icon: &'a str,
     pub needs_validation: bool,
     pub default_nightly: bool,
+    pub can_manage_operations: bool,
     pub opening_day_typical_needed: i16,
     pub opening_day_minimal_needed: i16,
     pub whatsapp_group_url: Option<&'a str>,
@@ -3252,8 +3267,8 @@ pub struct PoleSettings<'a> {
 /// Create a new pôle.
 pub async fn create_pole(pool: &PgPool, settings: &PoleSettings<'_>) -> Result<Pole> {
     let pole = sqlx::query_as::<_, Pole>(
-        r"INSERT INTO poles (id, name, slug, icon, needs_validation, default_nightly, opening_day_typical_needed, opening_day_minimal_needed, whatsapp_group_url)
-          VALUES (gen_random_uuid(), $1, $2, $3, $4, $5, $6, $7, $8)
+        r"INSERT INTO poles (id, name, slug, icon, needs_validation, default_nightly, opening_day_typical_needed, opening_day_minimal_needed, whatsapp_group_url, can_manage_operations)
+          VALUES (gen_random_uuid(), $1, $2, $3, $4, $5, $6, $7, $8, $9)
           RETURNING *",
     )
     .bind(settings.name)
@@ -3264,6 +3279,7 @@ pub async fn create_pole(pool: &PgPool, settings: &PoleSettings<'_>) -> Result<P
     .bind(settings.opening_day_typical_needed)
     .bind(settings.opening_day_minimal_needed)
     .bind(settings.whatsapp_group_url)
+    .bind(settings.can_manage_operations)
     .fetch_one(pool)
     .await?;
 
@@ -3279,7 +3295,7 @@ pub async fn update_pole(
     let pole = sqlx::query_as::<_, Pole>(
         r"UPDATE poles
           SET name = $2, slug = $3, icon = $4, needs_validation = $5,
-              default_nightly = $6, opening_day_typical_needed = $7, opening_day_minimal_needed = $8, whatsapp_group_url = $9
+              default_nightly = $6, opening_day_typical_needed = $7, opening_day_minimal_needed = $8, whatsapp_group_url = $9, can_manage_operations = $10
           WHERE id = $1
           RETURNING *",
     )
@@ -3292,6 +3308,7 @@ pub async fn update_pole(
     .bind(settings.opening_day_typical_needed)
     .bind(settings.opening_day_minimal_needed)
     .bind(settings.whatsapp_group_url)
+    .bind(settings.can_manage_operations)
     .fetch_one(pool)
     .await?;
 

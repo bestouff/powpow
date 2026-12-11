@@ -12,7 +12,7 @@ use tracing::error;
 
 use crate::{
     AppState,
-    auth::{RequireAdmin, RequireChief, RequireStaff},
+    auth::{RequireAdmin, RequireChief, RequireOperations, RequireStaff},
     database, get_prefix, models, templates,
 };
 
@@ -326,7 +326,7 @@ pub struct UpdateOpeningDayStatusRequest {
 }
 
 pub async fn api_update_opening_day_status(
-    RequireAdmin(me): RequireAdmin,
+    RequireOperations(me): RequireOperations,
     State(state): State<AppState>,
     Json(payload): Json<UpdateOpeningDayStatusRequest>,
 ) -> impl IntoResponse {
@@ -467,6 +467,17 @@ pub async fn calendar_landing(
         .unwrap_or_default();
 
     let is_admin = staff.as_ref().is_some_and(|s| s.is_admin || s.is_god);
+    let can_manage_operations = if let Some(staff) = &staff {
+        match crate::auth::can_manage_operations(&state, staff).await {
+            Ok(allowed) => allowed,
+            Err(error) => {
+                error!(%error, "Cannot check operations permission for the calendar");
+                return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+            }
+        }
+    } else {
+        false
+    };
 
     templates::calendar_editor(
         &poles,
@@ -474,8 +485,11 @@ pub async fn calendar_landing(
         &future_needs,
         &registered_staff,
         &prefix,
-        staff.is_some(),
-        is_admin,
+        &templates::CalendarAccess {
+            logged_in: staff.is_some(),
+            is_admin,
+            can_manage_operations,
+        },
         &opening_days,
         query.show_past,
         today,

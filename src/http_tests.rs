@@ -6,6 +6,7 @@ use axum::{
 };
 use tower::ServiceExt;
 
+mod operations_tests;
 mod staff_search_tests;
 mod webcam_export_tests;
 
@@ -1734,6 +1735,7 @@ async fn whatsapp_groups_follow_profile_pole_subscriptions(pool: PgPool) -> anyh
             icon: "mug-hot",
             needs_validation: true,
             default_nightly: false,
+            can_manage_operations: false,
             opening_day_typical_needed: 0,
             opening_day_minimal_needed: 0,
             whatsapp_group_url: Some("https://chat.whatsapp.com/AbCdEfGhIjKlMnOpQrStUv"),
@@ -1748,6 +1750,7 @@ async fn whatsapp_groups_follow_profile_pole_subscriptions(pool: PgPool) -> anyh
             icon: "snowflake",
             needs_validation: false,
             default_nightly: false,
+            can_manage_operations: false,
             opening_day_typical_needed: 0,
             opening_day_minimal_needed: 0,
             whatsapp_group_url: Some("https://chat.whatsapp.com/ZyXwVuTsRqPoNmLkJiHgFe"),
@@ -1762,6 +1765,7 @@ async fn whatsapp_groups_follow_profile_pole_subscriptions(pool: PgPool) -> anyh
             icon: "person-skiing",
             needs_validation: false,
             default_nightly: false,
+            can_manage_operations: false,
             opening_day_typical_needed: 0,
             opening_day_minimal_needed: 0,
             whatsapp_group_url: None,
@@ -1776,6 +1780,7 @@ async fn whatsapp_groups_follow_profile_pole_subscriptions(pool: PgPool) -> anyh
             icon: "mug-hot",
             needs_validation: false,
             default_nightly: false,
+            can_manage_operations: false,
             opening_day_typical_needed: 0,
             opening_day_minimal_needed: 0,
             whatsapp_group_url: subscribed.whatsapp_group_url.as_deref(),

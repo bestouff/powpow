@@ -28,6 +28,12 @@ Five privilege tiers:
 
 The station's work is organized into _pôles_ (activity groups). Volunteers can register interest in pôles, and pôle chiefs can approve or reject requests. Each pôle can optionally require validation before a volunteer is confirmed.
 
+In `/settings`, admins can enable **Go / No-Go et état des pistes / équipements**
+for a pôle (disabled by default). Its validated members can then confirm or cancel
+planned opening days in `/calendar` and change slope and lift statuses in `/today`.
+Admins and superadmins retain these permissions. All users need current membership.
+Disabling the setting or removing the validated role revokes delegated access immediately.
+
 ### Pôle WhatsApp groups
 
 Admins can set an optional **Groupe WhatsApp** invitation link for each pôle

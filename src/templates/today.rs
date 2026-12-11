@@ -7,15 +7,26 @@ use crate::{
     models::{Equipment, EquipmentStatus, EquipmentType, OpeningDayStatus, PoleDayPlanning},
 };
 
-pub fn today_page(
-    prefix: &str,
-    today: NaiveDate,
-    planning: &[PoleDayPlanning],
-    opening_status: Option<OpeningDayStatus>,
-    equipments: &[Equipment],
-    forecast: Option<&Forecast>,
-    tomorrow_pdf: Option<NaiveDate>,
-) -> Markup {
+pub struct TodayPage<'a> {
+    pub today: NaiveDate,
+    pub planning: &'a [PoleDayPlanning],
+    pub opening_status: Option<OpeningDayStatus>,
+    pub equipments: &'a [Equipment],
+    pub forecast: Option<&'a Forecast>,
+    pub tomorrow_pdf: Option<NaiveDate>,
+    pub can_manage_operations: bool,
+}
+
+pub fn today_page(prefix: &str, data: &TodayPage<'_>) -> Markup {
+    let &TodayPage {
+        today,
+        planning,
+        opening_status,
+        equipments,
+        forecast,
+        tomorrow_pdf,
+        can_manage_operations,
+    } = data;
     let content = html! {
         section .section #today-page {
             div .container {
@@ -43,7 +54,7 @@ pub fn today_page(
                     }
                     @for kind in [EquipmentType::SkiSlope, EquipmentType::SkiTow] {
                         div .column.is-half-tablet.is-one-third-desktop {
-                            (equipment_status(equipments, kind))
+                            (equipment_status(prefix, equipments, kind, can_manage_operations))
                         }
                     }
                 }
@@ -160,7 +171,12 @@ fn weather_condition(code: Option<u8>) -> (&'static str, &'static str) {
     }
 }
 
-fn equipment_status(equipments: &[Equipment], kind: EquipmentType) -> Markup {
+fn equipment_status(
+    prefix: &str,
+    equipments: &[Equipment],
+    kind: EquipmentType,
+    can_manage_operations: bool,
+) -> Markup {
     let equipments: Vec<_> = equipments
         .iter()
         .filter(|equipment| equipment.kind == kind)
@@ -183,7 +199,7 @@ fn equipment_status(equipments: &[Equipment], kind: EquipmentType) -> Markup {
             @if equipments.is_empty() {
                 p .has-text-grey { "Aucun équipement renseigné." }
             } @else {
-                p .subtitle.is-6 {
+                p .subtitle.is-6.today-equipment-count data-opened=(opened) data-partial=(partially_opened) {
                     (open) " / " (equipments.len()) " " (opened)
                     @if partial > 0 { " · " (partial) " " (partially_opened) }
                 }
@@ -201,10 +217,14 @@ fn equipment_status(equipments: &[Equipment], kind: EquipmentType) -> Markup {
                                 }
                                 (equipment.name)
                             }
-                            span class={"tag " (class)} {
-                                @match kind {
-                                    EquipmentType::SkiSlope => (equipment.status.label_piste()),
-                                    EquipmentType::SkiTow => (equipment.status.label_tow()),
+                            @if can_manage_operations {
+                                (super::admin::equipment_status_button(prefix, equipment))
+                            } @else {
+                                span class={"tag " (class)} {
+                                    @match kind {
+                                        EquipmentType::SkiSlope => (equipment.status.label_piste()),
+                                        EquipmentType::SkiTow => (equipment.status.label_tow()),
+                                    }
                                 }
                             }
                         }

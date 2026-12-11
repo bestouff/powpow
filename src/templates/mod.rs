@@ -21,7 +21,7 @@ pub use admin::{
     admin_page, audit_page, qualifications_page, restore_page, restore_result, validation_page,
 };
 pub use auth::{email_change_page, invalid_login_link, login_confirmation, login_page};
-pub use calendar::{calendar, calendar_editor, render_upcoming_week_email};
+pub use calendar::{CalendarAccess, calendar, calendar_editor, render_upcoming_week_email};
 pub use cash::{cash_form, cash_list};
 pub use content::render_content_block;
 pub use content_admin::{content_edit_page, content_list_page};
@@ -33,7 +33,7 @@ pub use membership::{import_result, membership_list_with_filters, user_detail};
 pub use photos::photo_page;
 pub use settings::settings_page;
 pub use staff::{person_detail, staff_list};
-pub use today::today_page;
+pub use today::{TodayPage, today_page};
 pub use webcam::webcam_page;
 pub use webcam_export::webcam_export_page;
 

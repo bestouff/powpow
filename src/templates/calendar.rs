@@ -394,6 +394,12 @@ pub fn render_upcoming_week_email(upcoming: &[(chrono::NaiveDate, String, i16, i
     html
 }
 
+pub struct CalendarAccess {
+    pub logged_in: bool,
+    pub is_admin: bool,
+    pub can_manage_operations: bool,
+}
+
 #[allow(clippy::too_many_arguments)]
 pub fn calendar_editor(
     all_poles: &[Pole],
@@ -401,8 +407,7 @@ pub fn calendar_editor(
     future_needs: &[(Need, i64, i64)],
     registered_staff: &HashMap<uuid::Uuid, Vec<PlannedStaff>>,
     prefix: &str,
-    logged_in: bool,
-    is_admin: bool,
+    access: &CalendarAccess,
     opening_days: &[crate::models::OpeningDay],
     show_past: bool,
     today: chrono::NaiveDate,
@@ -494,7 +499,7 @@ pub fn calendar_editor(
                 }
 
                 // Calendar links section
-                @if logged_in {
+                @if access.logged_in {
                     div .calendar-links {
                         span .has-text-grey.mr-1.cal-label { "Plannings :" }
                         @for a in all_poles {
@@ -535,7 +540,7 @@ pub fn calendar_editor(
                 // Add buttons section
                 @if !editable_ids.is_empty() {
                     div .mb-4.buttons {
-                        @if is_admin {
+                        @if access.is_admin {
                             button .button.is-info #open-add-opening-day-modal {
                                 span .icon { i .fa-solid.fa-sun {} }
                                 span { "Ajouter des jours d'ouverture" }
@@ -606,7 +611,7 @@ pub fn calendar_editor(
                                                 crate::models::OpeningDayStatus::Canceled => ("is-danger", "Annulé"),
                                             };
                                             @let day_str = d.format("%Y-%m-%d").to_string();
-                                            @if is_admin && od.status == crate::models::OpeningDayStatus::Reserved {
+                                            @if access.can_manage_operations && od.status == crate::models::OpeningDayStatus::Reserved {
                                                 span class={"tag " (tag_class) " opening-tag is-clickable"} data-day=(day_str) { (tag_label) }
                                             } @else {
                                                 span class={"tag " (tag_class)} { (tag_label) }
@@ -666,7 +671,7 @@ pub fn calendar_editor(
                                                 } else {
                                                     format!("day-cell has-text-centered {style_h1}{past_cls}")
                                                 };
-                                                @let staff = logged_in.then(|| registered_staff.get(&need.id).map_or(&[][..], Vec::as_slice));
+                                                @let staff = access.logged_in.then(|| registered_staff.get(&need.id).map_or(&[][..], Vec::as_slice));
                                                 td class=(&cls_h1) data-day=(&day_str) title=(staffing_title(need, staff, true)) {
                                                     span .cal-count-filled { (h1) }
                                                     span .cal-count-target { "/" (qty) }
@@ -787,26 +792,28 @@ pub fn calendar_editor(
         }
 
         // Modal: Go / NoGo for a reserved opening day
-        div .modal #gonogo-modal {
-            div .modal-background {}
-            div .modal-card.modal-card-small {
-                header .modal-card-head {
-                    p .modal-card-title #gonogo-title { "\u{2014}" }
-                    button .delete aria-label="close" #close-gonogo-modal {}
-                }
-                section .modal-card-body.has-text-centered {
-                    p .mb-4 { "Que souhaitez-vous faire pour cette journée ?" }
-                    div .buttons.is-centered {
-                        button .button.is-success.is-medium #gonogo-go {
-                            span .icon { i .fa-solid.fa-circle-check {} }
-                            span { "Go" }
-                        }
-                        button .button.is-danger.is-medium #gonogo-nogo {
-                            span .icon { i .fa-solid.fa-circle-xmark {} }
-                            span { "NO Go" }
-                        }
-                        button .button.is-medium #gonogo-cancel {
-                            span { "Ne rien faire" }
+        @if access.can_manage_operations {
+            div .modal #gonogo-modal {
+                div .modal-background {}
+                div .modal-card.modal-card-small {
+                    header .modal-card-head {
+                        p .modal-card-title #gonogo-title { "\u{2014}" }
+                        button .delete aria-label="close" #close-gonogo-modal {}
+                    }
+                    section .modal-card-body.has-text-centered {
+                        p .mb-4 { "Que souhaitez-vous faire pour cette journée ?" }
+                        div .buttons.is-centered {
+                            button .button.is-success.is-medium #gonogo-go {
+                                span .icon { i .fa-solid.fa-circle-check {} }
+                                span { "Go" }
+                            }
+                            button .button.is-danger.is-medium #gonogo-nogo {
+                                span .icon { i .fa-solid.fa-circle-xmark {} }
+                                span { "NO Go" }
+                            }
+                            button .button.is-medium #gonogo-cancel {
+                                span { "Ne rien faire" }
+                            }
                         }
                     }
                 }

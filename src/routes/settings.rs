@@ -26,6 +26,8 @@ pub struct CreatePoleRequest {
     icon: String,
     needs_validation: bool,
     default_nightly: bool,
+    #[serde(default)]
+    can_manage_operations: bool,
     opening_day_typical_needed: i16,
     opening_day_minimal_needed: i16,
     whatsapp_group_url: Option<String>,
@@ -96,6 +98,7 @@ pub async fn api_create_pole(
             icon: payload.icon.trim(),
             needs_validation: payload.needs_validation,
             default_nightly: payload.default_nightly,
+            can_manage_operations: payload.can_manage_operations,
             opening_day_typical_needed: payload.opening_day_typical_needed,
             opening_day_minimal_needed: payload.opening_day_minimal_needed,
             whatsapp_group_url: whatsapp_group_url.as_deref(),
@@ -109,7 +112,10 @@ pub async fn api_create_pole(
                 Some(admin.id),
                 &format!("{} {}", admin.first_name, admin.last_name),
                 "Création pôle",
-                &format!("name={} slug={}", pole.name, pole.slug),
+                &format!(
+                    "name={} slug={} operations={}",
+                    pole.name, pole.slug, pole.can_manage_operations
+                ),
             )
             .await;
             (
@@ -171,6 +177,7 @@ pub async fn api_update_pole(
             icon: payload.icon.trim(),
             needs_validation: payload.needs_validation,
             default_nightly: payload.default_nightly,
+            can_manage_operations: payload.can_manage_operations,
             opening_day_typical_needed: payload.opening_day_typical_needed,
             opening_day_minimal_needed: payload.opening_day_minimal_needed,
             whatsapp_group_url: whatsapp_group_url.as_deref(),
@@ -185,7 +192,7 @@ pub async fn api_update_pole(
                 &format!("{} {}", admin.first_name, admin.last_name),
                 "Modification pôle",
                 &format!(
-                    "id={} name={} slug={} icon={} validation={} nightly={} comfortable={} minimal={} whatsapp={}",
+                    "id={} name={} slug={} icon={} validation={} nightly={} comfortable={} minimal={} whatsapp={} operations={}",
                     pole.id,
                     pole.name,
                     pole.slug,
@@ -195,6 +202,7 @@ pub async fn api_update_pole(
                     pole.opening_day_typical_needed,
                     pole.opening_day_minimal_needed,
                     pole.whatsapp_group_url.is_some(),
+                    pole.can_manage_operations,
                 ),
             )
             .await;
