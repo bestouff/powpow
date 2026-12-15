@@ -109,7 +109,7 @@ pub fn today_page(prefix: &str, data: &TodayPage<'_>) -> Markup {
     )
 }
 
-fn pass_recipients(
+pub fn pass_recipients(
     prefix: &str,
     passes: &[SeasonPass],
     season: i16,
@@ -146,7 +146,14 @@ fn pass_recipients(
                                     td { (pass.promo.as_deref().unwrap_or("—")) }
                                     td { (super::membership_season_pill(pass.latest_membership_season, season)) }
                                     td {
-                                        span class={"tag " (if pass.registered_this_season { "is-success" } else { "is-light" })} {
+                                        @let planning_class = if pass.registered_this_season {
+                                            "is-success"
+                                        } else if pass.promo.as_deref().is_some_and(|code| !code.trim().is_empty()) {
+                                            "is-danger"
+                                        } else {
+                                            "is-light"
+                                        };
+                                        span class={"tag " (planning_class)} {
                                             (if pass.registered_this_season { "Oui" } else { "Non" })
                                         }
                                     }

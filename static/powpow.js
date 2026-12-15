@@ -236,29 +236,66 @@ function initToday() {
 }
 
 function initSeasonPasses(prefix) {
-  document.querySelectorAll(".season-pass-print:not(:disabled)").forEach(function (checkbox) {
-    checkbox.addEventListener("change", async function () {
-      const row = checkbox.closest("tr");
-      const previous = !checkbox.checked;
-      checkbox.disabled = true;
-      try {
-        const response = await fetch(prefix + "/api/season-passes/" + row.dataset.passId + "/printed", {
-          method: "POST",
-          headers: {"Content-Type": "application/json"},
-          body: JSON.stringify({printed: checkbox.checked})
-        });
-        const data = await response.json();
-        if (!response.ok) throw new Error(data.error || "Impossible d'enregistrer l'impression.");
-        checkbox.checked = data.printed;
-        row.classList.toggle("season-pass-printed", data.printed);
-      } catch (error) {
-        checkbox.checked = previous;
-        showNotification(error.message, "danger");
-      } finally {
-        checkbox.disabled = false;
-      }
-    });
+  const container = document.getElementById("season-pass-recipients");
+  if (!container) return;
+  let saving = 0;
+  let editVersion = 0;
+  let refreshing = false;
+  container.addEventListener("change", async function (event) {
+    const checkbox = event.target;
+    if (!(checkbox instanceof HTMLInputElement) || !checkbox.matches(".season-pass-print") || checkbox.disabled) return;
+    const row = checkbox.closest("tr");
+    const previous = !checkbox.checked;
+    saving += 1;
+    editVersion += 1;
+    checkbox.disabled = true;
+    try {
+      const response = await fetch(prefix + "/api/season-passes/" + row.dataset.passId + "/printed", {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({printed: checkbox.checked})
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Impossible d'enregistrer l'impression.");
+      checkbox.checked = data.printed;
+      row.classList.toggle("season-pass-printed", data.printed);
+      const tbody = row.parentElement;
+      Array.from(tbody.rows)
+        .sort((a, b) => Number(a.classList.contains("season-pass-printed")) - Number(b.classList.contains("season-pass-printed")))
+        .forEach(sortedRow => tbody.appendChild(sortedRow));
+    } catch (error) {
+      checkbox.checked = previous;
+      showNotification(error.message, "danger");
+    } finally {
+      checkbox.disabled = false;
+      saving -= 1;
+    }
   });
+
+  async function refresh() {
+    if (document.hidden || saving || refreshing) return;
+    refreshing = true;
+    const version = editVersion;
+    try {
+      const response = await fetch(prefix + "/api/season-passes", {cache: "no-store"});
+      if (!response.ok || response.redirected) return;
+      const markup = await response.text();
+      // Discard a response fetched before a checkbox edit, even if its save has finished.
+      if (document.hidden || saving || version !== editVersion) return;
+      const template = document.createElement("template");
+      template.innerHTML = markup;
+      const updated = template.content.querySelector("#season-pass-recipients");
+      if (updated && updated.innerHTML !== container.innerHTML) {
+        container.innerHTML = updated.innerHTML;
+      }
+    } catch (_) {
+      // Keep the current table and retry on the next refresh.
+    } finally {
+      refreshing = false;
+    }
+  }
+  window.setInterval(refresh, 3000);
+  document.addEventListener("visibilitychange", refresh);
 }
 
 function initSeasonPassCampaigns(prefix) {

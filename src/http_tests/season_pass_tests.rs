@@ -22,7 +22,7 @@ async fn admin(state: &AppState) -> anyhow::Result<(models::Staff, String)> {
 }
 
 fn campaign_request(season: i16) -> Value {
-    json!({"season": season, "url": "https://admin.helloasso.com/station/adhesions/winter-pass/diffusion"})
+    json!({"season": season, "url": "https://admin.helloasso.com/station/evenements/winter-pass/diffusion"})
 }
 
 async fn campaign(app: &Router, cookie: &str, season: i16) -> anyhow::Result<uuid::Uuid> {
@@ -41,14 +41,14 @@ async fn campaign(app: &Router, cookie: &str, season: i16) -> anyhow::Result<uui
 
 fn order() -> Value {
     json!({
-        "id": 800, "formSlug": "winter-pass", "formType": "Membership",
+        "id": 800, "formSlug": "winter-pass", "formType": "Event",
         "date": chrono::Utc::now(), "amount": {"total": 4000, "vat": 0},
         "payer": {"firstName": "Payer", "lastName": "Family", "email": "family@example.org"},
         "items": [
-            {"id": 801, "name": "adulte", "type": "Membership", "state": "Processed", "amount": 4000,
+            {"id": 801, "name": "adulte", "type": "Registration", "state": "Processed", "amount": 4000,
              "discount": {"code": "STAFF2027"},
              "user": {"firstName": " test ", "lastName": "MEMBER", "email": "FAMILY@example.org"}},
-            {"id": 802, "name": "enfant", "type": "Membership", "state": "Registered", "amount": 0,
+            {"id": 802, "name": "enfant", "type": "Registration", "state": "Registered", "amount": 0,
              "discount": {"code": "STAFF2027"}, "user": {"firstName": "Child", "lastName": "Member"}},
             {"id": 803, "name": "Donation", "type": "Donation", "state": "Processed", "amount": 100}
         ]
@@ -121,12 +121,17 @@ async fn pass_imports_keep_family_identities_and_never_grant_membership(
         StatusCode::OK
     );
     let mut updated = order();
+    updated["items"][1]["name"] = "Forfait enfant — tarif solidaire (libre)".into();
     updated["items"][1]["discount"]["code"] = "OTHER".into();
     webhook(&app, updated.clone()).await;
     let saved = store::for_season(&state.db, get_current_season()).await?;
     assert_eq!(saved.len(), 2);
     let saved_child = saved.iter().find(|pass| pass.id == child.id).unwrap();
     assert!(saved_child.printed);
+    assert_eq!(
+        saved_child.tariff,
+        "Forfait enfant — tarif solidaire (libre)"
+    );
     assert_eq!(saved_child.promo.as_deref(), Some("OTHER"));
     updated["items"][1]["state"] = "Canceled".into();
     webhook(&app, updated).await;
@@ -157,10 +162,22 @@ async fn pass_imports_keep_family_identities_and_never_grant_membership(
             .unwrap()
             .printed
     );
-    // Same tariff on another campaign remains an ordinary membership.
+    // Another ticketing campaign with the same tariff is not a season pass.
+    let mut event = order();
+    event["id"] = 850.into();
+    event["formSlug"] = "station-party".into();
+    event["items"] = json!([{"id": 851, "name": "adulte", "type": "Registration", "state": "Processed", "amount": 2000,
+        "user": {"firstName": "Party", "lastName": "Guest", "email": "guest@example.org"}}]);
+    webhook(&app, event).await;
+    let unrelated: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM season_passes WHERE helloasso_item_id = 851")
+            .fetch_one(&state.db)
+            .await?;
+    assert_eq!(unrelated, 0);
+    // The same slug and tariff on a Membership form remain ordinary dues.
     let mut other = order();
     other["id"] = 900.into();
-    other["formSlug"] = "volunteer-dues".into();
+    other["formType"] = "Membership".into();
     other["items"] = json!([{"id": 901, "name": "adulte", "type": "Membership", "state": "Processed", "amount": 2000,
         "user": {"firstName": "Other", "lastName": "Volunteer", "email": "other@example.org"},
         "customFields": [{"id": 1, "name": "Adresse mail", "type": "TextInput", "answer": "other@example.org"}]}]);
@@ -175,6 +192,84 @@ async fn pass_imports_keep_family_identities_and_never_grant_membership(
             .await?
             .len(),
         2
+    );
+    Ok(())
+}
+
+#[sqlx::test]
+#[ignore = "requires DATABASE_URL pointing to PostgreSQL"]
+async fn live_pass_list_is_private_and_reflects_webhooks_and_printing(
+    pool: PgPool,
+) -> anyhow::Result<()> {
+    let state = pass_state(pool);
+    let (_, admin_cookie) = admin(&state).await?;
+    let (viewer, viewer_cookie) = member(&state, "viewer@example.org").await?;
+    let app = build_router(state.clone());
+    let endpoint = "/api/season-passes";
+    assert_eq!(
+        request(&app, "GET", endpoint, None, Value::Null)
+            .await
+            .status(),
+        StatusCode::UNAUTHORIZED
+    );
+    campaign(&app, &admin_cookie, get_current_season()).await?;
+    let empty =
+        response_text(request(&app, "GET", endpoint, Some(&viewer_cookie), Value::Null).await)
+            .await?;
+    assert!(empty.contains("Aucun forfait pour cette saison."));
+
+    webhook(&app, order()).await;
+    let response = request(&app, "GET", endpoint, Some(&viewer_cookie), Value::Null).await;
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(response.headers()["cache-control"], "private, no-store");
+    let body = response_text(response).await?;
+    assert!(body.starts_with("<section"));
+    assert!(body.contains("Child Member"));
+    assert!(body.contains("class=\"tag is-danger\">Non"));
+    assert!(body.contains("disabled"));
+
+    let pass = store::for_season(&state.db, get_current_season())
+        .await?
+        .into_iter()
+        .find(|p| p.tariff == "enfant")
+        .unwrap();
+    assert_eq!(
+        request(
+            &app,
+            "POST",
+            &format!("/api/season-passes/{}/printed", pass.id),
+            Some(&admin_cookie),
+            json!({"printed": true})
+        )
+        .await
+        .status(),
+        StatusCode::OK
+    );
+    let printed =
+        response_text(request(&app, "GET", endpoint, Some(&admin_cookie), Value::Null).await)
+            .await?;
+    assert!(printed.contains(&format!(
+        "class=\"season-pass-printed\" data-pass-id=\"{}\"",
+        pass.id
+    )));
+    assert!(!printed.contains("disabled"));
+
+    let mut canceled = order();
+    canceled["items"][1]["state"] = "Canceled".into();
+    webhook(&app, canceled).await;
+    let body =
+        response_text(request(&app, "GET", endpoint, Some(&viewer_cookie), Value::Null).await)
+            .await?;
+    assert!(!body.contains(&pass.id.to_string()));
+    sqlx::query("DELETE FROM payments WHERE staff = $1")
+        .bind(viewer.id)
+        .execute(&state.db)
+        .await?;
+    assert_eq!(
+        request(&app, "GET", endpoint, Some(&viewer_cookie), Value::Null)
+            .await
+            .status(),
+        StatusCode::FORBIDDEN
     );
     Ok(())
 }
@@ -447,8 +542,9 @@ async fn campaign_configuration_and_passes_survive_backup_restore(
     let stored = store::campaigns(&state.db).await?.remove(0);
     assert_eq!(
         stored.url,
-        "https://www.helloasso.com/associations/station/adhesions/winter-pass"
+        "https://www.helloasso.com/associations/station/evenements/winter-pass"
     );
+    assert_eq!(stored.form_type, "Event");
     assert_eq!(
         request(
             &app,
@@ -469,13 +565,18 @@ async fn campaign_configuration_and_passes_survive_backup_restore(
         StatusCode::BAD_REQUEST
     );
     invalid["season"] = get_current_season().into();
-    invalid["url"] = "https://www.helloasso.com/associations/other/adhesions/winter-pass".into();
-    assert_eq!(
-        request(&app, "POST", &endpoint, Some(&cookie), invalid)
-            .await
-            .status(),
-        StatusCode::BAD_REQUEST
-    );
+    for url in [
+        "https://www.helloasso.com/associations/other/evenements/winter-pass",
+        "https://www.helloasso.com/associations/station/adhesions/winter-pass",
+    ] {
+        invalid["url"] = url.into();
+        assert_eq!(
+            request(&app, "POST", &endpoint, Some(&cookie), invalid.clone())
+                .await
+                .status(),
+            StatusCode::BAD_REQUEST
+        );
+    }
     webhook(&app, order()).await;
     let pass = store::for_season(&state.db, get_current_season())
         .await?
@@ -500,7 +601,7 @@ async fn campaign_configuration_and_passes_survive_backup_restore(
         response_text(response).await?
     );
     let mut moved = campaign_request(get_current_season());
-    moved["url"] = "https://admin.helloasso.com/station/adhesions/other-pass/diffusion".into();
+    moved["url"] = "https://admin.helloasso.com/station/evenements/other-pass/diffusion".into();
     assert_eq!(
         request(&app, "POST", &endpoint, Some(&cookie), moved)
             .await

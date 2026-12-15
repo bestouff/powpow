@@ -643,7 +643,7 @@ fn campaign_settings(campaigns: &[SeasonPassCampaign]) -> Markup {
     html! {
         section .box #season-pass-campaigns {
             h2 .title.is-4 { "Campagnes de forfaits saison" }
-            p .help.mb-4 { "Les achats de ces campagnes HelloAsso sont importés comme forfaits. La saison est l'année de fin (par exemple 2027 pour 2026–2027). Enregistrez la campagne avant de synchroniser les achats." }
+            p .help.mb-4 { "Ajoutez l'URL de la billetterie HelloAsso (type Event, lien /evenements/…). Ses billets seront importés comme forfaits saison. La saison est l'année de fin (par exemple 2027 pour 2026–2027). Enregistrez la campagne avant de synchroniser les achats." }
             div .table-container {
                 table .table.is-fullwidth {
                     thead { tr { th { "Saison" } th { "URL HelloAsso" } th { "Actions" } } }
@@ -660,7 +660,7 @@ fn campaign_settings(campaigns: &[SeasonPassCampaign]) -> Markup {
                         }
                         tr data-campaign-id="" {
                             td { input .input.campaign-season type="number" min="2000" max="9999" required value=(crate::get_current_season()) aria-label="Saison de la nouvelle campagne"; }
-                            td { input .input.campaign-url type="url" required placeholder="https://www.helloasso.com/associations/…" aria-label="URL HelloAsso de la nouvelle campagne"; }
+                            td { input .input.campaign-url type="url" required placeholder="https://www.helloasso.com/associations/…/evenements/…" aria-label="URL HelloAsso de la nouvelle campagne"; }
                             td { button .button.is-success.campaign-save type="button" { "Ajouter" } }
                         }
                     }

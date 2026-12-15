@@ -1,7 +1,7 @@
 use axum::{
     Json,
     extract::{Path, State},
-    http::StatusCode,
+    http::{HeaderMap, StatusCode, header},
     response::{IntoResponse, Response},
 };
 use serde::Deserialize;
@@ -9,9 +9,40 @@ use uuid::Uuid;
 
 use crate::{
     AppState,
-    auth::{RequireAdmin, RequireCashier},
+    auth::{RequireAdmin, RequireCashier, RequireStaff},
     database::season_passes as store,
 };
+
+pub async fn list(
+    RequireStaff(staff): RequireStaff,
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Response {
+    let season = crate::get_current_season();
+    match tokio::try_join!(
+        store::for_season(&state.db, season),
+        crate::auth::can_handle_cash(&state, &staff),
+    ) {
+        Ok((passes, can_handle_cash)) => (
+            [(header::CACHE_CONTROL, "private, no-store")],
+            crate::templates::pass_recipients(
+                &crate::get_prefix(&headers),
+                &passes,
+                season,
+                can_handle_cash,
+            ),
+        )
+            .into_response(),
+        Err(error) => {
+            tracing::error!(%error, "Cannot load season passes");
+            (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "Impossible de charger les forfaits.",
+            )
+                .into_response()
+        }
+    }
+}
 
 #[derive(Deserialize)]
 pub struct CampaignRequest {

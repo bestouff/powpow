@@ -6,9 +6,10 @@ pub struct CampaignSource {
     pub form_slug: String,
 }
 
-/// Accept public campaign links and the corresponding `HelloAsso` admin links.
+/// Accept public ticketing links and the corresponding `HelloAsso` admin links.
 pub fn campaign_source(value: &str, organization: &str) -> Result<CampaignSource, &'static str> {
-    const INVALID: &str = "Indiquez l'URL HelloAsso d'une campagne d'adhésions ou de billetterie de votre association.";
+    const INVALID: &str =
+        "Indiquez l'URL HelloAsso d'une billetterie de votre association (…/evenements/…).";
     let url = reqwest::Url::parse(value.trim()).map_err(|_| INVALID)?;
     if url.scheme() != "https"
         || !url.username().is_empty()
@@ -31,24 +32,21 @@ pub fn campaign_source(value: &str, organization: &str) -> Result<CampaignSource
         return Err(INVALID);
     };
     if *association != organization
+        || *kind != "evenements"
         || slug.is_empty()
         || !slug.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'-')
     {
         return Err(INVALID);
     }
-    let form_type = match *kind {
-        "adhesions" => "Membership",
-        "evenements" => "Event",
-        _ => return Err(INVALID),
-    };
     Ok(CampaignSource {
         url: format!("https://www.helloasso.com/associations/{association}/{kind}/{slug}"),
-        form_type,
+        form_type: "Event",
         form_slug: (*slug).to_string(),
     })
 }
 
 pub fn is_pass(item: &HelloAssoOrderItem) -> bool {
+    // Event tickets use Registration. Retain Membership for previously configured campaigns.
     matches!(item.type_.as_str(), "Membership" | "Registration")
 }
 
@@ -107,32 +105,25 @@ mod tests {
 
     #[test]
     fn campaign_urls_identify_the_organization_form_type_and_slug() {
-        for (url, kind) in [
-            (
-                "https://admin.helloasso.com/station/adhesions/winter-pass/diffusion",
-                "Membership",
-            ),
-            (
-                "https://www.helloasso.com/associations/station/adhesions/winter-pass?source=test",
-                "Membership",
-            ),
-            (
-                "https://www.helloasso.com/associations/station/evenements/winter-pass",
-                "Event",
-            ),
+        for url in [
+            "https://admin.helloasso.com/station/evenements/winter-pass/diffusion",
+            "https://www.helloasso.com/associations/station/evenements/winter-pass?source=test",
+            "https://www.helloasso.com/associations/station/evenements/winter-pass",
         ] {
             let source = campaign_source(url, "station").unwrap();
             assert_eq!(source.form_slug, "winter-pass");
-            assert_eq!(source.form_type, kind);
+            assert_eq!(source.form_type, "Event");
             assert!(!source.url.contains('?'));
         }
         for invalid in [
-            "https://admin.helloasso.com/other/adhesions/winter-pass/diffusion",
-            "https://helloasso.com.evil.example/associations/station/adhesions/winter-pass",
-            "http://www.helloasso.com/associations/station/adhesions/winter-pass",
-            "https://www.helloasso.com/associations/station/adhesions/",
+            "https://admin.helloasso.com/other/evenements/winter-pass/diffusion",
+            "https://helloasso.com.evil.example/associations/station/evenements/winter-pass",
+            "http://www.helloasso.com/associations/station/evenements/winter-pass",
+            "https://www.helloasso.com/associations/station/evenements/",
+            "https://admin.helloasso.com/station/adhesions/winter-pass/diffusion",
+            "https://www.helloasso.com/associations/station/adhesions/winter-pass",
             "https://www.helloasso.com/associations/station/dons/winter-pass",
-            "https://user:pass@admin.helloasso.com/station/adhesions/winter-pass",
+            "https://user:pass@admin.helloasso.com/station/evenements/winter-pass",
             "javascript:alert(1)",
         ] {
             assert!(campaign_source(invalid, "station").is_err(), "{invalid}");

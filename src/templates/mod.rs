@@ -33,7 +33,7 @@ pub use membership::{import_result, membership_list_with_filters, user_detail};
 pub use photos::photo_page;
 pub use settings::settings_page;
 pub use staff::{person_detail, staff_list};
-pub use today::{TodayPage, today_page};
+pub use today::{TodayPage, pass_recipients, today_page};
 pub use webcam::webcam_page;
 pub use webcam_export::webcam_export_page;
 
