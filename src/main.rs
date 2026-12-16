@@ -38,6 +38,7 @@ mod rate_limit;
 mod routes;
 mod season_passes;
 mod templates;
+mod trail_map;
 mod webcam;
 
 use config::AppConfig;

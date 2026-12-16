@@ -2231,3 +2231,24 @@ details.sessions-box {
 #season-pass-recipients tr.season-pass-printed a {
   color: inherit;
 }
+
+/* ── Mini-plan des pistes (accueil) ───────────────────────────── */
+.trail-map-link { display: block; border-radius: 10px; transition: transform 0.15s, box-shadow 0.15s; }
+.trail-map-link:hover, .trail-map-link:focus-visible { transform: translateY(-1px); box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35); }
+.trail-map-svg { display: block; width: 100%; height: auto; }
+.trail-map-svg .tm-bg { fill: #f4f1e8; }
+.trail-map-svg .tm-run { fill: none; stroke-width: 3.5; stroke-linecap: round; stroke-linejoin: round; }
+.trail-map-svg .tm-halo { stroke: #fff; stroke-width: 7; }
+.trail-map-svg .tm-lift { fill: none; stroke: #243443; stroke-width: 2; stroke-dasharray: 6 4; }
+.trail-map-svg .tm-dot { stroke: #fff; stroke-width: 2.5; }
+.trail-map-svg .tm-dot-lift { stroke: #243443; stroke-width: 2; }
+.trail-map-svg .tm-dot.is-open { fill: #1fa34a; }
+.trail-map-svg .tm-dot.is-partial { fill: #f39200; }
+.trail-map-svg .tm-dot.is-closed { fill: #d7263d; }
+.trail-map-svg .tm-tag rect { fill: #0a3b33; }
+.trail-map-svg .tm-lift-tag rect { fill: #245448; }
+.trail-map-svg .tm-tag text { fill: #fffaee; font: 700 17px "DM Sans", system-ui, sans-serif; }
+.trail-map-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1rem; margin-top: 0.75rem; }
+.trail-map-illustrated { color: #fff; text-decoration: underline; text-underline-offset: 3px; }
+.btn-station-plan { background: #0a3b33; color: #fffaee !important; border: 2px solid #fffaee55; }
+.btn-station-plan:hover { background: #245448; }

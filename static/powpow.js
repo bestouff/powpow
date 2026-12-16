@@ -2843,3 +2843,26 @@ function scrollCalendarToToday() {
     scroll.scrollLeft = Math.max(0, targetLeft - nameWidth - 16);
   }, 50);
 }
+
+// --- Block: Plan 3D (préchargement léger quand on s'apprête à l'ouvrir) ---
+(function () {
+  var links = document.querySelectorAll('a[href$="/plan/"]');
+  if (!links.length) return;
+  var done = false;
+  function warm(e) {
+    if (done) return;
+    done = true;
+    var base = e.currentTarget.getAttribute("href");
+    ["", "lib/three.min.js", "src/interface.js", "js/station.js"].forEach(function (file) {
+      var link = document.createElement("link");
+      link.rel = "prefetch";
+      link.href = base + file;
+      document.head.appendChild(link);
+    });
+  }
+  links.forEach(function (link) {
+    link.addEventListener("pointerenter", warm, { once: true });
+    link.addEventListener("touchstart", warm, { once: true, passive: true });
+    link.addEventListener("focus", warm, { once: true });
+  });
+})();

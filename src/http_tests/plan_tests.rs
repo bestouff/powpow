@@ -145,3 +145,37 @@ async fn plan_serves_game_files_publicly_and_stays_in_its_directory(
     assert_eq!(response.headers()["location"], "/powpow/plan/");
     Ok(())
 }
+
+#[sqlx::test]
+#[ignore = "requires DATABASE_URL pointing to PostgreSQL"]
+async fn home_shows_colored_mini_map_and_plan_button_only_when_configured(
+    pool: PgPool,
+) -> anyhow::Result<()> {
+    sqlx::query("UPDATE equipments SET status = 'open' WHERE name = 'Le S' AND equipment_type = 'ski-slope'")
+        .execute(&pool)
+        .await?;
+    let app = build_router(state(pool.clone()));
+    let body =
+        response_text(request(&app, "GET", "/", None, serde_json::Value::Null).await).await?;
+    assert!(body.contains("class=\"trail-map-svg\""));
+    assert!(body.contains("Le S · Ouverte"));
+    assert!(!body.contains("Plan 3D interactif"));
+    assert!(!body.contains("href=\"/plan/\""));
+
+    let mut state = state(pool);
+    state.config.plan_directory = Some(std::env::temp_dir());
+    let app = build_router(state);
+    let response = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/")
+                .header("x-forwarded-prefix", "/powpow")
+                .body(Body::empty())?,
+        )
+        .await?;
+    let body = response_text(response).await?;
+    assert!(body.contains("Plan 3D interactif"));
+    assert!(body.contains("href=\"/powpow/plan/\""));
+    Ok(())
+}

@@ -91,6 +91,7 @@ pub async fn index(
         query.membership_required,
         &state.config.helloasso_association_slug,
         state.webcam.latest().as_ref(),
+        state.config.plan_directory.is_some(),
     )
 }
 

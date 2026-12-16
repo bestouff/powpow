@@ -20,6 +20,7 @@ pub fn index(
     membership_required: bool,
     association_slug: &str,
     webcam: Option<&Frame>,
+    plan_enabled: bool,
 ) -> Markup {
     let p = prefix;
 
@@ -225,14 +226,31 @@ pub fn index(
                                 span .equip-status { (tow.status.label_tow()) }
                             }
                         }
+                        // Mini-plan coloré selon l'ouverture ; le plan 3D ne se charge qu'à la demande.
                         @let trail = contents.get("trail-map");
-                        @if let Some(img_id) = trail.image_id {
-                            @let img_url = format!("{p}/content-images/{img_id}");
-                            a .img-modal-trigger href="#"
-                              data-src=(img_url) {
-                                img .station-preview-image.mt-4 src=(img_url)
-                                    alt=(trail.title)
-                                    style="cursor:zoom-in;";
+                        div #home-trail-map .trail-map.mt-4 {
+                            @if plan_enabled {
+                                a .trail-map-link href={(p) "/plan/"}
+                                  aria-label="Ouvrir le plan 3D interactif" {
+                                    (crate::trail_map::render(equipments))
+                                }
+                            } @else {
+                                (crate::trail_map::render(equipments))
+                            }
+                            div .trail-map-actions {
+                                @if plan_enabled {
+                                    a .btn-station.btn-station-plan href={(p) "/plan/"} {
+                                        span .icon.mr-1 { i .fa-solid.fa-cube {} }
+                                        "Plan 3D interactif"
+                                    }
+                                }
+                                @if let Some(img_id) = trail.image_id {
+                                    a .img-modal-trigger.trail-map-illustrated href="#"
+                                      data-src={(p) "/content-images/" (img_id)} {
+                                        span .icon.mr-1 { i .fa-solid.fa-image {} }
+                                        "Plan illustré"
+                                    }
+                                }
                             }
                         }
                         div .mt-3 {
