@@ -159,7 +159,7 @@ async fn home_shows_colored_mini_map_and_plan_button_only_when_configured(
         response_text(request(&app, "GET", "/", None, serde_json::Value::Null).await).await?;
     assert!(body.contains("class=\"trail-map-svg\""));
     assert!(body.contains("Le S · Ouverte"));
-    assert!(!body.contains("Plan 3D interactif"));
+    assert!(!body.contains("Tester les pistes en 3D"));
     assert!(!body.contains("href=\"/plan/\""));
 
     let mut state = state(pool);
@@ -175,7 +175,7 @@ async fn home_shows_colored_mini_map_and_plan_button_only_when_configured(
         )
         .await?;
     let body = response_text(response).await?;
-    assert!(body.contains("Plan 3D interactif"));
+    assert!(body.contains("Tester les pistes en 3D"));
     assert!(body.contains("href=\"/powpow/plan/\""));
     Ok(())
 }

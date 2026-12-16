@@ -241,7 +241,7 @@ pub fn index(
                                 @if plan_enabled {
                                     a .btn-station.btn-station-plan href={(p) "/plan/"} {
                                         span .icon.mr-1 { i .fa-solid.fa-cube {} }
-                                        "Plan 3D interactif"
+                                        "Tester les pistes en 3D"
                                     }
                                 }
                                 @if let Some(img_id) = trail.image_id {
