@@ -182,6 +182,15 @@ mod tests {{
         // Une piste absente de la base n'a pas de point.
         assert_eq!(svg.matches("<circle").count(), 3);
     }}
+
+    #[test]
+    fn enversin_matches_whatever_the_apostrophe() {{
+        // La base écrit « L'Enversin », le plan 3D « L’Enversin ».
+        let list = [equipment("L'Enversin", EquipmentType::SkiSlope, EquipmentStatus::Partial)];
+        let svg = render(&list, "").into_string();
+        assert!(svg.contains("L\\u{{2019}}Enversin · Partielle"));
+        assert_eq!(svg.matches("<circle").count(), 1);
+    }}
 }}
 '''
 open('/home/claude/src/powpow/src/trail_map.rs','w').write(rs)
