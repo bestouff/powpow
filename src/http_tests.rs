@@ -7,6 +7,7 @@ use axum::{
 use tower::ServiceExt;
 
 mod operations_tests;
+mod plan_tests;
 mod season_pass_tests;
 mod staff_search_tests;
 mod webcam_export_tests;
@@ -1943,6 +1944,7 @@ fn state(db: PgPool) -> AppState {
         rss_news_feed: String::new(),
         entity_name: "Test".into(),
         entity_email: "contact@example.org".into(),
+        plan_directory: None,
     };
     AppState {
         forecast: forecast::Cache::default(),

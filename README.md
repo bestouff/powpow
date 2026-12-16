@@ -81,6 +81,35 @@ Links use the configured `PUBLIC_BASE_URL`, including its deployment path prefix
 
 Real-time status management for ski slopes and ski tows, displayed on the public frontpage. Each piece of equipment has a three-state status (open / partial / closed) that admins can toggle with one click. Slopes also carry a difficulty level (green, blue, red, black).
 
+#### Interactive trail map
+
+The homepage mini-map uses PowPow's equipment statuses and difficulties. The optional
+3D game is bundled in `plan/`, including its terrain, textures, fonts, and credits.
+Debian packages and Docker images install it at `/usr/share/powpow/plan`.
+Enable it in `.env` or `/etc/powpow.conf`:
+
+```dotenv
+PLAN_DIRECTORY=/usr/share/powpow/plan
+```
+
+For `cargo run`, use the absolute path to `plan/` in your checkout instead.
+Restart the service after changing this setting. An empty or absent setting
+disables the game link and `/plan/`; the homepage mini-map remains available.
+The directory must be readable by the service user. Symlinks within it are rejected.
+Serve the bundled files together so their versions stay consistent.
+
+`GET /api/equipments` is public and returns `name`, `type` (`ski-slope` or `ski-tow`),
+`status` (`open`, `partial`, or `closed`), and `difficulty` (`green`, `blue`, `red`,
+`black`, or `null`). The game refreshes this data every two minutes and when the
+tab becomes visible. Difficulty-only changes refresh the colors, labels, and filters;
+unknown difficulties appear in grey. Both views match names without accents,
+case differences, or straight/curly apostrophe differences.
+
+The game and API work behind a reverse proxy path prefix. The mini-map stays static
+when reduced motion is requested or WebGL is unavailable, and falls back to its
+original image and geometry if its WebGL context is lost.
+See [the regeneration instructions](tools/trail-map/README.md) to update its geometry.
+
 ### HelloAsso integration
 
 - Periodic sync pulls all orders and user data from the HelloAsso API

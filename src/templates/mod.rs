@@ -26,7 +26,7 @@ pub use calendar::{CalendarAccess, calendar, calendar_editor, render_upcoming_we
 pub use cash::{cash_form, cash_list};
 pub use content::render_content_block;
 pub use content_admin::{content_edit_page, content_list_page};
-pub use home::index;
+pub use home::{HomeAccess, index};
 pub use legal::legal_page;
 pub use mailchimp::{mailchimp_page, mailchimp_sync_result};
 pub use manual_import::manual_import_page;

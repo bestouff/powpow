@@ -6,6 +6,12 @@ use crate::{
 use chrono::Datelike;
 use maud::{Markup, PreEscaped, html};
 
+#[derive(Clone, Copy)]
+pub struct HomeAccess {
+    pub logged_in: bool,
+    pub membership_required: bool,
+}
+
 #[allow(clippy::too_many_arguments)]
 pub fn index(
     prefix: &str,
@@ -16,12 +22,16 @@ pub fn index(
     contents: &ContentMap,
     dicton: Option<&str>,
     news_items: &[NewsRow],
-    logged_in: bool,
-    membership_required: bool,
+    access: HomeAccess,
     association_slug: &str,
     webcam: Option<&Frame>,
+    plan_enabled: bool,
 ) -> Markup {
     let p = prefix;
+    let HomeAccess {
+        logged_in,
+        membership_required,
+    } = access;
 
     // Split equipments into slopes and ski tows
     let slopes: Vec<&Equipment> = equipments
@@ -225,14 +235,31 @@ pub fn index(
                                 span .equip-status { (tow.status.label_tow()) }
                             }
                         }
+                        // Mini-plan coloré selon l'ouverture ; le plan 3D ne se charge qu'à la demande.
                         @let trail = contents.get("trail-map");
-                        @if let Some(img_id) = trail.image_id {
-                            @let img_url = format!("{p}/content-images/{img_id}");
-                            a .img-modal-trigger href="#"
-                              data-src=(img_url) {
-                                img .station-preview-image.mt-4 src=(img_url)
-                                    alt=(trail.title)
-                                    style="cursor:zoom-in;";
+                        div #home-trail-map .trail-map.mt-4 {
+                            @if plan_enabled {
+                                a .trail-map-link href={(p) "/plan/"}
+                                  aria-label="Ouvrir le plan 3D interactif" {
+                                    (crate::trail_map::render(equipments, p))
+                                }
+                            } @else {
+                                (crate::trail_map::render(equipments, p))
+                            }
+                            div .trail-map-actions {
+                                @if plan_enabled {
+                                    a .btn-station.btn-station-plan href={(p) "/plan/"} {
+                                        span .icon.mr-1 { i .fa-solid.fa-cube {} }
+                                        "Tester les pistes en 3D"
+                                    }
+                                }
+                                @if let Some(img_id) = trail.image_id {
+                                    a .img-modal-trigger.trail-map-illustrated href="#"
+                                      data-src={(p) "/content-images/" (img_id)} {
+                                        span .icon.mr-1 { i .fa-solid.fa-image {} }
+                                        "Plan illustré"
+                                    }
+                                }
                             }
                         }
                         div .mt-3 {

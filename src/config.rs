@@ -39,6 +39,8 @@ pub struct AppConfig {
     pub rss_news_feed: String,
     pub entity_name: String,
     pub entity_email: String,
+    /// Dossier du plan des pistes en 3D, servi sous `/plan/` (désactivé si absent).
+    pub plan_directory: Option<std::path::PathBuf>,
 }
 
 impl AppConfig {
@@ -92,8 +94,21 @@ impl AppConfig {
             rss_news_feed: env::var("RSS_NEWS_FEED").unwrap_or_default(),
             entity_name: env::var("ENTITY_NAME").unwrap_or_else(|_| "AG'HIL".into()),
             entity_email: env::var("ENTITY_EMAIL").unwrap_or_default(),
+            plan_directory: parse_plan_directory(env::var("PLAN_DIRECTORY").ok())?,
         })
     }
+}
+
+fn parse_plan_directory(value: Option<String>) -> Result<Option<std::path::PathBuf>> {
+    let Some(value) = value.filter(|v| !v.trim().is_empty()) else {
+        return Ok(None);
+    };
+    let path = std::path::PathBuf::from(value.trim());
+    anyhow::ensure!(
+        path.is_absolute(),
+        "PLAN_DIRECTORY must be an absolute path"
+    );
+    Ok(Some(path))
 }
 
 fn parse_proxy_ips(value: &str) -> Result<Vec<IpAddr>> {

@@ -38,6 +38,7 @@ mod rate_limit;
 mod routes;
 mod season_passes;
 mod templates;
+mod trail_map;
 mod webcam;
 
 use config::AppConfig;
@@ -705,8 +706,20 @@ fn build_router(app_state: AppState) -> Router {
             "/admin/contents/{slug}",
             get(routes::content::content_edit).post(routes::content::content_save),
         )
+        .route("/api/equipments", get(routes::plan::equipments))
+        .route("/plan", get(routes::plan::redirect))
+        .route("/plan/", get(routes::plan::index))
+        .route("/plan/{*path}", get(routes::plan::asset))
         .route("/static/powpow.css", get(routes::legal::serve_css))
         .route("/static/powpow.js", get(routes::legal::serve_js))
+        .route(
+            "/static/trail-map.webp",
+            get(routes::legal::serve_trail_map),
+        )
+        .route(
+            "/static/trail-3d.js",
+            get(routes::legal::serve_trail_map_3d),
+        )
         .layer(axum::extract::DefaultBodyLimit::max(50 * 1024 * 1024))
         .layer(axum::middleware::from_fn_with_state(
             app_state.clone(),

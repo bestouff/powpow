@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Saint-Hilaire-du-Touvet · Snowboard en Chartreuse</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0c3333">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23074439'/%3E%3Cpath d='M2 24L12 9L17 17L21 11L30 24' stroke='white' stroke-width='3'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="src/interface.css">
+<style>
+body{margin:0;background:#0c3333;color:#fffbeb;overflow:hidden}canvas{position:fixed;inset:0;width:100%;height:100%;touch-action:none;display:block}#plan{pointer-events:none}
+#boot{position:fixed;inset:0;display:grid;place-content:center;justify-items:center;gap:12px;padding:24px;text-align:center;background:radial-gradient(ellipse at 60% 75%,#246055,#112f30 85%);font:500 17px 'DM Sans',sans-serif;z-index:10}
+#boot b{font:700 clamp(46px,8vw,100px)/1 'Barlow Condensed',sans-serif;text-transform:uppercase;letter-spacing:-.03em}#boot div{font:700 29px Caveat,cursive;color:#ffda8b}#boot progress{width:min(360px,80vw);height:8px;accent-color:#ed643a}
+</style>
+</head>
+<body>
+<canvas id="scene" aria-label="Saint-Hilaire en trois dimensions"></canvas><canvas id="plan" aria-hidden="true"></canvas>
+<main id="ui"></main>
+<div id="boot"><div>Isère &nbsp; / &nbsp; Chartreuse</div><b>Saint-Hilaire-du-Touvet</b><progress id="load" max="15" value="0"></progress><span id="status" role="status">On monte sur le plateau des Petites Roches…</span><noscript>Active JavaScript pour lancer la station.</noscript></div>
+<script src="lib/three.min.js"></script><script src="assets/forest-data.js"></script>
+<script src="js/geo.js"></script><script src="js/motion.js"></script><script src="js/rider.js"></script>
+<script src="js/alpine.js"></script><script src="js/forest.js"></script><script src="js/station.js"></script>
+<script src="js/icare.js"></script><script src="js/map.js"></script><script src="js/view.js"></script>
+<script src="js/ouverture.js"></script><script src="js/tactile.js"></script><script src="src/son.js"></script><script src="src/interface.js"></script><script src="js/ride.js"></script>
+</body></html>

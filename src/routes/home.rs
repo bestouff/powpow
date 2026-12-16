@@ -87,10 +87,13 @@ pub async fn index(
         &contents,
         dicton.as_deref(),
         &news_items,
-        logged_in,
-        query.membership_required,
+        templates::HomeAccess {
+            logged_in,
+            membership_required: query.membership_required,
+        },
         &state.config.helloasso_association_slug,
         state.webcam.latest().as_ref(),
+        state.config.plan_directory.is_some(),
     )
 }
 

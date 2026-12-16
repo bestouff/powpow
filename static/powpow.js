@@ -2843,3 +2843,47 @@ function scrollCalendarToToday() {
     scroll.scrollLeft = Math.max(0, targetLeft - nameWidth - 16);
   }, 50);
 }
+
+// --- Block: Plan 3D (préchargement léger quand on s'apprête à l'ouvrir) ---
+(function () {
+  var links = document.querySelectorAll('a[href$="/plan/"]');
+  if (!links.length) return;
+  var done = false;
+  function warm(e) {
+    if (done) return;
+    done = true;
+    var base = e.currentTarget.getAttribute("href");
+    ["", "lib/three.min.js", "src/interface.js", "js/station.js"].forEach(function (file) {
+      var link = document.createElement("link");
+      link.rel = "prefetch";
+      link.href = base + file;
+      document.head.appendChild(link);
+    });
+  }
+  links.forEach(function (link) {
+    link.addEventListener("pointerenter", warm, { once: true });
+    link.addEventListener("touchstart", warm, { once: true, passive: true });
+    link.addEventListener("focus", warm, { once: true });
+  });
+})();
+
+// --- Block: Mini-plan 3D (chargé quand le plan approche de l'écran) ---
+(function () {
+  var frame = document.querySelector(".trail-map-frame[data-three]");
+  if (!frame || !("IntersectionObserver" in window)) return;
+  if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  var probe = document.createElement("canvas");
+  var context = probe.getContext && probe.getContext("webgl");
+  if (!context) return;
+  var lose = context.getExtension("WEBGL_lose_context");
+  if (lose) lose.loseContext();
+  var seen = new IntersectionObserver(function (entries) {
+    if (!entries.some(function (e) { return e.isIntersecting; })) return;
+    seen.disconnect();
+    var script = document.createElement("script");
+    script.src = frame.getAttribute("data-three");
+    script.async = true;
+    document.head.appendChild(script);
+  }, { rootMargin: "300px 0px" });
+  seen.observe(frame);
+})();
