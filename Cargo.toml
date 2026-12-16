@@ -1,6 +1,6 @@
 [package]
 name = "powpow"
-version = "1.27.4"
+version = "1.27.5"
 edition = "2024"
 
 [dependencies]
