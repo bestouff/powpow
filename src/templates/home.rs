@@ -262,11 +262,13 @@ pub fn index(
                                 }
                             }
                         }
-                        div .mt-3 {
-                            a .btn-station.btn-station-call-to-action
-                              href="https://www.helloasso.com/associations/agir-pour-la-station-de-ski-de-st-hil"
-                              target="_blank" {
-                                "Vente en ligne"
+                        @if let Some(url) = trail.link_url.as_ref() {
+                            div .mt-3 {
+                                a .btn-station.btn-station-call-to-action
+                                  href=(url)
+                                  target="_blank" {
+                                    "Vente en ligne"
+                                }
                             }
                         }
                     }
