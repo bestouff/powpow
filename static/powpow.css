@@ -2235,11 +2235,14 @@ details.sessions-box {
 /* ── Mini-plan des pistes (accueil) ───────────────────────────── */
 .trail-map-link { display: block; border-radius: 10px; transition: transform 0.15s, box-shadow 0.15s; }
 .trail-map-link:hover, .trail-map-link:focus-visible { transform: translateY(-1px); box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35); }
-.trail-map-svg { display: block; width: 100%; height: auto; }
-.trail-map-svg .tm-bg { fill: #f4f1e8; }
+.trail-map-frame { position: relative; aspect-ratio: 640 / 542; border-radius: 10px; overflow: hidden; background: #c9d3d0; }
+.trail-map-bg, .trail-map-svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.trail-map-bg { object-fit: cover; }
+.trail-map-svg .tm-veil { fill: rgba(255, 255, 255, 0.14); }
+.trail-map-svg .tm-lift-halo { fill: none; stroke: rgba(255, 255, 255, 0.85); stroke-width: 4.5; }
 .trail-map-svg .tm-run { fill: none; stroke-width: 3.5; stroke-linecap: round; stroke-linejoin: round; }
 .trail-map-svg .tm-halo { stroke: #fff; stroke-width: 7; }
-.trail-map-svg .tm-lift { fill: none; stroke: #243443; stroke-width: 2; stroke-dasharray: 6 4; }
+.trail-map-svg .tm-lift { fill: none; stroke: #1b2a35; stroke-width: 2.2; stroke-dasharray: 6 4; }
 .trail-map-svg .tm-dot { stroke: #fff; stroke-width: 2.5; }
 .trail-map-svg .tm-dot-lift { stroke: #243443; stroke-width: 2; }
 .trail-map-svg .tm-dot.is-open { fill: #1fa34a; }

@@ -30,6 +30,14 @@ pub async fn serve_css() -> impl IntoResponse {
         .unwrap()
 }
 
+pub async fn serve_trail_map() -> impl IntoResponse {
+    Response::builder()
+        .header(header::CONTENT_TYPE, "image/webp")
+        .header(header::CACHE_CONTROL, "public, max-age=86400")
+        .body(Body::from(crate::trail_map::BACKGROUND))
+        .unwrap()
+}
+
 pub async fn serve_js() -> impl IntoResponse {
     Response::builder()
         .header(

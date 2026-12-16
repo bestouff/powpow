@@ -712,6 +712,10 @@ fn build_router(app_state: AppState) -> Router {
         .route("/plan/{*path}", get(routes::plan::asset))
         .route("/static/powpow.css", get(routes::legal::serve_css))
         .route("/static/powpow.js", get(routes::legal::serve_js))
+        .route(
+            "/static/trail-map.webp",
+            get(routes::legal::serve_trail_map),
+        )
         .layer(axum::extract::DefaultBodyLimit::max(50 * 1024 * 1024))
         .layer(axum::middleware::from_fn_with_state(
             app_state.clone(),

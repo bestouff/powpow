@@ -232,10 +232,10 @@ pub fn index(
                             @if plan_enabled {
                                 a .trail-map-link href={(p) "/plan/"}
                                   aria-label="Ouvrir le plan 3D interactif" {
-                                    (crate::trail_map::render(equipments))
+                                    (crate::trail_map::render(equipments, p))
                                 }
                             } @else {
-                                (crate::trail_map::render(equipments))
+                                (crate::trail_map::render(equipments, p))
                             }
                             div .trail-map-actions {
                                 @if plan_enabled {
