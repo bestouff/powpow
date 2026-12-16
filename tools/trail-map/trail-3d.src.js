@@ -13,7 +13,7 @@
     var canvas = document.createElement("canvas");
     canvas.className = "trail-map-3d";
     canvas.setAttribute("aria-hidden", "true");
-    var gl = canvas.getContext("webgl", { antialias: true, alpha: true, premultipliedAlpha: false });
+    var gl = canvas.getContext("webgl", { antialias: true, alpha: true, premultipliedAlpha: false, depth: false });
     if (!gl) return;
 
     // ── Relief ────────────────────────────────────────────────────────────
@@ -29,6 +29,19 @@
       pos[3 * v + 1] = heights[v];
       pos[3 * v + 2] = box[2] + (box[3] - box[2]) * j / (nz - 1);
     }
+    // Coordonnées de texture : où chaque point du relief apparaissait dans la vue capturée.
+    var PV0 = DATA.pv, VW0 = DATA.view[0], VH0 = DATA.view[1], E = DATA.ext;
+    var uvs = new Float32Array(nx * nz * 2);
+    for (v = 0; v < nx * nz; v++) {
+      var px = pos[3 * v], py = pos[3 * v + 1], pz = pos[3 * v + 2];
+      var X = PV0[0] * px + PV0[4] * py + PV0[8] * pz + PV0[12];
+      var Y = PV0[1] * px + PV0[5] * py + PV0[9] * pz + PV0[13];
+      var Wc = PV0[3] * px + PV0[7] * py + PV0[11] * pz + PV0[15];
+      uvs[2 * v] = (((X / Wc) + 1) * 0.5 * VW0 - E[0]) / E[2];
+      uvs[2 * v + 1] = ((1 - Y / Wc) * 0.5 * VH0 - E[1]) / E[3];
+    }
+    // Le relief est dessiné du fond vers l'avant (ordre des lignes ci-dessous, la caméra
+    // regardant vers -x et -z) : pas besoin de tampon de profondeur, peu précis sur mobile.
     var idx = new Uint16Array((nx - 1) * (nz - 1) * 6), t = 0;
     for (j = 0; j < nz - 1; j++) for (i = 0; i < nx - 1; i++) {
       var a = j * nx + i, b = a + 1, c = a + nx, d = c + 1;
@@ -65,8 +78,6 @@
     var sx = VW / crop[2], sy = VH / crop[3];
     var ox = (VW - 2 * crop[0] - crop[2]) / crop[2], oy = -(VH - 2 * crop[1] - crop[3]) / crop[3];
     var CROP = [sx, 0, 0, 0, 0, sy, 0, 0, 0, 0, 1, 0, ox, oy, 0, 1];
-    // Coordonnées de texture : la vue d'origine, ramenée à la zone « ext » de l'image.
-    var u0 = ext[0] / VW, v0 = ext[1] / VH, us = VW / ext[2], vs = VH / ext[3];
 
     // ── Shaders ───────────────────────────────────────────────────────────
     function shader(type, src) {
@@ -76,11 +87,11 @@
     }
     var prog = gl.createProgram();
     gl.attachShader(prog, shader(gl.VERTEX_SHADER,
-      "attribute vec3 p;uniform mat4 M,P0;uniform vec4 uvx;varying vec2 uv;" +
-      "void main(){vec4 o=P0*vec4(p,1.);vec2 s=o.xy/o.w;" +
-      "uv=vec2(((s.x+1.)*.5-uvx.x)*uvx.z,((1.-s.y)*.5-uvx.y)*uvx.w);gl_Position=M*vec4(p,1.);}"));
+      "attribute vec3 p;attribute vec2 t;uniform mat4 M;varying vec2 uv;" +
+      "void main(){uv=t;gl_Position=M*vec4(p,1.);}"));
     gl.attachShader(prog, shader(gl.FRAGMENT_SHADER,
-      "precision mediump float;uniform sampler2D tex;varying vec2 uv;" +
+      "#ifdef GL_FRAGMENT_PRECISION_HIGH\nprecision highp float;\n#else\nprecision mediump float;\n#endif\n" +
+      "uniform sampler2D tex;varying vec2 uv;" +
       "void main(){vec2 e=min(uv,1.-uv);float a=smoothstep(0.,.03,min(e.x,e.y));" +
       "gl_FragColor=vec4(texture2D(tex,clamp(uv,0.,1.)).rgb,a);}"));
     gl.linkProgram(prog);
@@ -89,15 +100,14 @@
     var buf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.bufferData(gl.ARRAY_BUFFER, pos, gl.STATIC_DRAW);
     var ib = gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, idx, gl.STATIC_DRAW);
     var loc = gl.getAttribLocation(prog, "p"); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 3, gl.FLOAT, false, 0, 0);
+    var tb = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, tb); gl.bufferData(gl.ARRAY_BUFFER, uvs, gl.STATIC_DRAW);
+    var tl = gl.getAttribLocation(prog, "t"); gl.enableVertexAttribArray(tl); gl.vertexAttribPointer(tl, 2, gl.FLOAT, false, 0, 0);
     var uM = gl.getUniformLocation(prog, "M");
-    gl.uniformMatrix4fv(gl.getUniformLocation(prog, "P0"), false, new Float32Array(PV));
-    gl.uniform4f(gl.getUniformLocation(prog, "uvx"), u0, v0, us, vs);
     var tex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, tex);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-    gl.enable(gl.DEPTH_TEST);
     gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
 
     // ── Superposition SVG ─────────────────────────────────────────────────
@@ -169,7 +179,7 @@
       yaw += (goalYaw - yaw) * 0.12; tilt += (goalTilt - tilt) * 0.12;
       var M = mul(PV, world(yaw, tilt));
       size();
-      gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+      gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
       gl.uniformMatrix4fv(uM, false, new Float32Array(mul(CROP, M)));
       gl.drawElements(gl.TRIANGLES, idx.length, gl.UNSIGNED_SHORT, 0);
       overlay(M);
