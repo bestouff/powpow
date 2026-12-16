@@ -116,6 +116,7 @@ pub struct RecipientReview {
     pub helloasso_item_id: i64,
     pub helloasso_order_id: Option<i64>,
     pub season: i16,
+    pub purchased_at: Option<chrono::DateTime<chrono::Utc>>,
     pub tariff: String,
     pub printed: bool,
     pub recipient_first_name: String,

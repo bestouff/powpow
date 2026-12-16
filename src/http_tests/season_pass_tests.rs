@@ -656,6 +656,11 @@ async fn campaign_configuration_and_passes_survive_backup_restore(
     assert_eq!(passes.len(), 2);
     assert!(passes.iter().find(|p| p.id == pass.id).unwrap().printed);
     assert!(passes.iter().all(|pass| pass.userid.is_none()));
+    assert!(
+        passes
+            .iter()
+            .all(|saved| saved.purchased_at == pass.purchased_at)
+    );
     let restored = store::review::get(&mut *state.db.acquire().await?, pass.id).await?;
     assert_eq!(restored.payer_email, "family@example.org");
     assert!(restored.review_reason.is_some());
@@ -757,7 +762,12 @@ async fn unresolved_passes_are_printable_and_resolution_preserves_printing(
         .split("</tr>")
         .next()
         .unwrap();
-    assert!(row.starts_with("><td>Child Member "));
+    assert!(
+        row.split_once('>')
+            .unwrap()
+            .1
+            .starts_with("<td>Child Member ")
+    );
     assert!(!row.contains("href="));
     assert!(!row.contains("disabled"));
     assert!(!row.contains(">Non</span>"));
@@ -1075,5 +1085,118 @@ async fn pass_migration_retains_legacy_links_printing_and_submitted_names(
     let fallback = store::review::get(&mut *state.db.acquire().await?, missing_source).await?;
     assert_eq!(fallback.recipient_first_name, person.first_name);
     assert_eq!(fallback.recipient_last_name, person.last_name);
+    sqlx::query("UPDATE memberships SET order_date = '2026-12-15 17:56:00+01' WHERE helloasso_item_id = 801")
+        .execute(&state.db).await?;
+    sqlx::query("ALTER TABLE season_passes DROP COLUMN purchased_at")
+        .execute(&state.db)
+        .await?;
+    sqlx::raw_sql(include_str!(
+        "../../migrations/056_season_pass_purchase_date.sql"
+    ))
+    .execute(&state.db)
+    .await?;
+    let (purchased_at, printed, userid): (
+        Option<chrono::DateTime<chrono::Utc>>,
+        bool,
+        Option<uuid::Uuid>,
+    ) = sqlx::query_as("SELECT purchased_at, printed, userid FROM season_passes WHERE id = $1")
+        .bind(pass)
+        .fetch_one(&state.db)
+        .await?;
+    assert_eq!(purchased_at, Some("2026-12-15T16:56:00Z".parse()?));
+    assert!(printed);
+    assert_eq!(userid, Some(person.id));
+    let fallback: Option<chrono::DateTime<chrono::Utc>> =
+        sqlx::query_scalar("SELECT purchased_at FROM season_passes WHERE id = $1")
+            .bind(missing_source)
+            .fetch_one(&state.db)
+            .await?;
+    assert_eq!(fallback, None);
+    Ok(())
+}
+
+#[sqlx::test]
+#[ignore = "requires DATABASE_URL pointing to PostgreSQL"]
+async fn pass_purchase_times_sort_newest_first_within_printing_groups(
+    pool: PgPool,
+) -> anyhow::Result<()> {
+    let state = pass_state(pool);
+    let (_, cookie) = admin(&state).await?;
+    let app = build_router(state.clone());
+    let campaign = campaign(&app, &cookie, get_current_season()).await?;
+    for (id, date, name, printed) in [
+        (901, "2026-12-16T08:00:00Z", "Alpha", false),
+        (902, "2026-12-16T08:01:00Z", "Zulu", false),
+        (903, "2026-12-16T08:02:00Z", "Bravo", true),
+        (904, "2026-12-16T07:59:00Z", "Zeta", true),
+    ] {
+        let mut incoming = order();
+        incoming["id"] = id.into();
+        incoming["date"] = date.into();
+        incoming["items"] = json!([{"id": id, "name": "libre", "type": "Registration", "state": "Processed", "amount": 4000,
+            "user": {"firstName": "Pass", "lastName": name}}]);
+        webhook(&app, incoming.clone()).await;
+        sqlx::query("UPDATE season_passes SET printed = $2 WHERE helloasso_item_id = $1")
+            .bind(id)
+            .bind(printed)
+            .execute(&state.db)
+            .await?;
+        webhook(&app, incoming).await;
+    }
+    sqlx::query("INSERT INTO season_passes (campaign_id, helloasso_item_id, season, tariff, recipient_first_name, recipient_last_name) VALUES ($1, 905, $2, 'libre', 'Pass', 'Unknown')")
+        .bind(campaign).bind(get_current_season()).execute(&state.db).await?;
+    let passes = store::for_season(&state.db, get_current_season()).await?;
+    assert_eq!(
+        passes
+            .iter()
+            .map(|p| p.last_name.as_str())
+            .collect::<Vec<_>>(),
+        ["Zulu", "Alpha", "Unknown", "Bravo", "Zeta"]
+    );
+    let purchased_at: chrono::DateTime<chrono::Utc> = "2026-12-16T08:01:00Z".parse()?;
+    assert_eq!(passes[0].purchased_at, Some(purchased_at));
+    assert_eq!(passes[2].purchased_at, None);
+    for path in ["/today", "/api/season-passes"] {
+        let body =
+            response_text(request(&app, "GET", path, Some(&cookie), Value::Null).await).await?;
+        let positions = passes
+            .iter()
+            .map(|p| body.find(&format!("data-pass-id=\"{}\"", p.id)).unwrap())
+            .collect::<Vec<_>>();
+        assert!(positions.windows(2).all(|pair| pair[0] < pair[1]));
+        assert!(body.contains("Date d'achat"));
+        assert!(body.contains(&format!(
+            "data-purchased-at=\"{}\"",
+            purchased_at.timestamp_millis()
+        )));
+        assert!(body.contains(&format!(
+                "<time datetime=\"{}\">{}",
+                purchased_at.to_rfc3339(),
+                purchased_at
+                    .with_timezone(&chrono::Local)
+                    .format("%d/%m/%Y %H:%M")
+            )));
+    }
+    let endpoint = format!("/api/season-passes/{}/printed", passes[4].id);
+    assert_eq!(
+        request(
+            &app,
+            "POST",
+            &endpoint,
+            Some(&cookie),
+            json!({"printed": false})
+        )
+        .await
+        .status(),
+        StatusCode::OK
+    );
+    let passes = store::for_season(&state.db, get_current_season()).await?;
+    assert_eq!(
+        passes
+            .iter()
+            .map(|p| p.last_name.as_str())
+            .collect::<Vec<_>>(),
+        ["Zulu", "Alpha", "Zeta", "Unknown", "Bravo"]
+    );
     Ok(())
 }

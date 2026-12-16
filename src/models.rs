@@ -623,6 +623,7 @@ pub struct SeasonPass {
     pub id: uuid::Uuid,
     pub userid: Option<uuid::Uuid>,
     pub season: i16,
+    pub purchased_at: Option<DateTime<Utc>>,
     pub tariff: String,
     pub promo: Option<String>,
     pub printed: bool,

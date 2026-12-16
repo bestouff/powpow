@@ -133,6 +133,7 @@ pub fn pass_recipients(
                             th scope="col" { "Bénéficiaire" }
                             th scope="col" { "Email" }
                             th scope="col" { "Saison" }
+                            th scope="col" { "Date d'achat" }
                             th scope="col" { "Tarif" }
                             th scope="col" { "Code promo" }
                             th scope="col" { "Dernière adhésion" }
@@ -141,7 +142,8 @@ pub fn pass_recipients(
                         } }
                         tbody {
                             @for pass in passes {
-                                tr .season-pass-printed[pass.printed] data-pass-id=(pass.id) {
+                                tr .season-pass-printed[pass.printed] data-pass-id=(pass.id)
+                                    data-purchased-at=(pass.purchased_at.map_or_else(String::new, |date| date.timestamp_millis().to_string())) {
                                     td {
                                         @if let Some(userid) = pass.userid {
                                             a href={(prefix) "/person/" (userid)} { (pass.first_name) " " (pass.last_name) }
@@ -161,6 +163,7 @@ pub fn pass_recipients(
                                     }
                                     td { @if pass.email.is_empty() { "—" } @else { (pass.email) } }
                                     td { (pass.season) }
+                                    td { (super::season_passes::purchase_date(pass.purchased_at)) }
                                     td { (pass.tariff) }
                                     td { (pass.promo.as_deref().unwrap_or("—")) }
                                     td {

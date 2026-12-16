@@ -261,7 +261,13 @@ function initSeasonPasses(prefix) {
       row.classList.toggle("season-pass-printed", data.printed);
       const tbody = row.parentElement;
       Array.from(tbody.rows)
-        .sort((a, b) => Number(a.classList.contains("season-pass-printed")) - Number(b.classList.contains("season-pass-printed")))
+        .sort((a, b) => {
+          const printed = Number(a.classList.contains("season-pass-printed")) - Number(b.classList.contains("season-pass-printed"));
+          if (printed) return printed;
+          if (!a.dataset.purchasedAt) return b.dataset.purchasedAt ? 1 : 0;
+          if (!b.dataset.purchasedAt) return -1;
+          return Number(b.dataset.purchasedAt) - Number(a.dataset.purchasedAt);
+        })
         .forEach(sortedRow => tbody.appendChild(sortedRow));
     } catch (error) {
       checkbox.checked = previous;

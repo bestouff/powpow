@@ -147,12 +147,13 @@ async fn sync_item(
         .filter(|s| !s.is_empty());
     sqlx::query("INSERT INTO season_passes (userid, campaign_id, helloasso_item_id, season, tariff, promo,
             helloasso_order_id, recipient_first_name, recipient_last_name, recipient_email,
-            payer_first_name, payer_last_name, payer_email, review_reason)
-        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+            payer_first_name, payer_last_name, payer_email, review_reason, purchased_at)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
         ON CONFLICT (helloasso_item_id) DO UPDATE SET season = EXCLUDED.season,
             tariff = EXCLUDED.tariff, promo = EXCLUDED.promo, active = true,
             userid = EXCLUDED.userid, review_reason = EXCLUDED.review_reason,
             helloasso_order_id = EXCLUDED.helloasso_order_id,
+            purchased_at = EXCLUDED.purchased_at,
             recipient_first_name = EXCLUDED.recipient_first_name,
             recipient_last_name = EXCLUDED.recipient_last_name, recipient_email = EXCLUDED.recipient_email,
             payer_first_name = EXCLUDED.payer_first_name, payer_last_name = EXCLUDED.payer_last_name,
@@ -167,13 +168,13 @@ async fn sync_item(
         .bind(order.id).bind(holder.first_name).bind(holder.last_name).bind(holder.email)
         .bind(order.payer.first_name.as_deref().unwrap_or_default().trim())
         .bind(order.payer.last_name.as_deref().unwrap_or_default().trim())
-        .bind(order.payer.email.as_deref().unwrap_or_default().trim()).bind(matched.err())
+        .bind(order.payer.email.as_deref().unwrap_or_default().trim()).bind(matched.err()).bind(order.date)
         .execute(connection).await?;
     Ok(true)
 }
 
 pub async fn for_season(pool: &PgPool, season: i16) -> Result<Vec<SeasonPass>> {
-    Ok(sqlx::query_as("SELECT p.id, p.userid, p.season, p.tariff, p.promo, p.printed, p.review_reason,
+    Ok(sqlx::query_as("SELECT p.id, p.userid, p.season, p.purchased_at, p.tariff, p.promo, p.printed, p.review_reason,
         COALESCE(s.first_name, p.recipient_first_name) AS first_name,
         COALESCE(s.last_name, p.recipient_last_name) AS last_name,
         COALESCE(s.email, p.recipient_email) AS email,
@@ -183,7 +184,7 @@ pub async fn for_season(pool: &PgPool, season: i16) -> Result<Vec<SeasonPass>> {
             AND n.day >= make_date($1::smallint::int - 1, 6, 1) AND n.day < make_date($1::smallint::int, 6, 1)) AS registered_this_season
         FROM season_passes p LEFT JOIN staff s ON s.id = p.userid
         WHERE p.season = $1 AND p.active
-        ORDER BY p.printed, lower(COALESCE(s.last_name, p.recipient_last_name)),
+        ORDER BY p.printed, p.purchased_at DESC NULLS LAST, lower(COALESCE(s.last_name, p.recipient_last_name)),
             lower(COALESCE(s.first_name, p.recipient_first_name)), p.id")
         .bind(season).fetch_all(pool).await?)
 }

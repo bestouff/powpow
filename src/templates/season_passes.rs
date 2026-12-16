@@ -4,6 +4,18 @@ use uuid::Uuid;
 use super::{NavKind, page};
 use crate::season_passes::{RecipientCandidate, RecipientReview};
 
+pub(super) fn purchase_date(date: Option<chrono::DateTime<chrono::Utc>>) -> Markup {
+    html! {
+        @if let Some(date) = date {
+            time datetime=(date.to_rfc3339()) {
+                (date.with_timezone(&chrono::Local).format("%d/%m/%Y %H:%M"))
+            }
+        } @else {
+            "—"
+        }
+    }
+}
+
 pub fn season_pass_review(
     prefix: &str,
     pass: &RecipientReview,
@@ -20,6 +32,7 @@ pub fn season_pass_review(
                 p { "Email bénéficiaire : " (pass.recipient_email) }
                 p { "Payeur : " (pass.payer_first_name) " " (pass.payer_last_name) " — " (pass.payer_email) }
                 p { "Saison " (pass.season) " · " (pass.tariff) " · " (if pass.printed { "Imprimé" } else { "Non imprimé" }) }
+                p { "Date d'achat : " (purchase_date(pass.purchased_at)) }
                 p .help { "Article HelloAsso " (pass.helloasso_item_id)
                     @if let Some(order) = pass.helloasso_order_id { " · commande " (order) }
                 }
