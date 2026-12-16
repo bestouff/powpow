@@ -3,10 +3,11 @@ use sqlx::{PgConnection, PgPool};
 use uuid::Uuid;
 
 use crate::{
-    auto_import::{capitalize_words, normalize_name},
-    models::{HelloAssoOrder, SeasonPass, SeasonPassCampaign, Staff},
-    season_passes::{self, CampaignSource, PassHolder},
+    models::{HelloAssoOrder, HelloAssoOrderItem, SeasonPass, SeasonPassCampaign, Staff},
+    season_passes::{self, CampaignSource},
 };
+
+pub mod review;
 
 #[derive(Debug, thiserror::Error)]
 #[error("Cette campagne contient des forfaits : seule sa saison peut être modifiée.")]
@@ -80,36 +81,6 @@ pub async fn delete_campaign(pool: &PgPool, id: Uuid, actor: &Staff) -> Result<b
     Ok(deleted)
 }
 
-async fn find_or_create_holder(
-    connection: &mut PgConnection,
-    holder: &PassHolder<'_>,
-) -> Result<Uuid> {
-    // Names distinguish children and parents sharing the payer's email.
-    let first = normalize_name(holder.first_name);
-    let last = normalize_name(holder.last_name);
-    let email = holder.email.trim().to_lowercase();
-    let people: Vec<(Uuid, String, String, String)> =
-        sqlx::query_as("SELECT id, first_name, last_name, email FROM staff")
-            .fetch_all(&mut *connection)
-            .await?;
-    let matches: Vec<_> = people
-        .iter()
-        .filter(|(_, f, l, e)| {
-            normalize_name(f) == first
-                && normalize_name(l) == last
-                && e.trim().to_lowercase() == email
-        })
-        .collect();
-    match matches.as_slice() {
-        [(id, _, _, _)] => return Ok(*id),
-        [] => (),
-        _ => anyhow::bail!("Several staff records match this pass holder's name and email"),
-    }
-    Ok(sqlx::query_scalar("INSERT INTO staff (first_name, last_name, email, comment) VALUES ($1, $2, $3, '') RETURNING id")
-        .bind(capitalize_words(holder.first_name)).bind(capitalize_words(holder.last_name)).bind(email)
-        .fetch_one(connection).await?)
-}
-
 /// Retry-safe: `HelloAsso` item IDs identify purchases; synchronization never changes `printed`.
 pub async fn sync_order(pool: &PgPool, campaign_id: Uuid, order: &HelloAssoOrder) -> Result<usize> {
     let mut tx = pool.begin().await?;
@@ -124,62 +95,96 @@ pub async fn sync_order(pool: &PgPool, campaign_id: Uuid, order: &HelloAssoOrder
             && order.form_type.as_deref() == Some(&campaign.form_type),
         "The pass campaign changed during synchronization"
     );
+    let people = sqlx::query_as("SELECT id, first_name, last_name FROM staff")
+        .fetch_all(&mut *tx)
+        .await?;
     let mut imported = 0;
     for item in order
         .items
         .iter()
         .filter(|item| season_passes::is_pass(item))
     {
-        let active = season_passes::is_active(item);
-        let existing: Option<Uuid> =
-            sqlx::query_scalar("SELECT userid FROM season_passes WHERE helloasso_item_id = $1")
-                .bind(item.id)
-                .fetch_optional(&mut *tx)
-                .await?;
-        if !active {
-            sqlx::query("UPDATE season_passes SET active = false WHERE helloasso_item_id = $1")
-                .bind(item.id)
-                .execute(&mut *tx)
-                .await?;
-            continue;
-        }
-        let tariff = item
-            .name
-            .as_deref()
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-            .context("A season pass has no tariff name")?;
-        let userid = if let Some(userid) = existing {
-            userid
-        } else {
-            find_or_create_holder(&mut tx, &season_passes::holder(order, item)?).await?
-        };
-        let promo = item
-            .discount
-            .as_ref()
-            .and_then(|d| d.code.as_deref())
-            .map(str::trim)
-            .filter(|s| !s.is_empty());
-        sqlx::query("INSERT INTO season_passes (userid, campaign_id, helloasso_item_id, season, tariff, promo)
-            VALUES ($1, $2, $3, $4, $5, $6)
-            ON CONFLICT (helloasso_item_id) DO UPDATE SET season = EXCLUDED.season,
-                tariff = EXCLUDED.tariff, promo = EXCLUDED.promo, active = true")
-            .bind(userid).bind(campaign.id).bind(item.id).bind(campaign.season).bind(tariff).bind(promo)
-            .execute(&mut *tx).await?;
-        imported += 1;
+        imported += usize::from(sync_item(&mut tx, &campaign, order, item, &people).await?);
     }
     tx.commit().await?;
     Ok(imported)
 }
 
+async fn sync_item(
+    connection: &mut PgConnection,
+    campaign: &SeasonPassCampaign,
+    order: &HelloAssoOrder,
+    item: &HelloAssoOrderItem,
+    people: &[(Uuid, String, String)],
+) -> Result<bool> {
+    if !season_passes::is_active(item) {
+        sqlx::query("UPDATE season_passes SET active = false WHERE helloasso_item_id = $1")
+            .bind(item.id)
+            .execute(connection)
+            .await?;
+        return Ok(false);
+    }
+    let existing: Option<Option<Uuid>> =
+        sqlx::query_scalar("SELECT userid FROM season_passes WHERE helloasso_item_id = $1")
+            .bind(item.id)
+            .fetch_optional(&mut *connection)
+            .await?;
+    let holder = season_passes::holder(item);
+    let matched = existing
+        .flatten()
+        .map_or_else(|| season_passes::match_holder(&holder, people), Ok);
+    let tariff = item
+        .name
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .context("A season pass has no tariff name")?;
+    let promo = item
+        .discount
+        .as_ref()
+        .and_then(|d| d.code.as_deref())
+        .map(str::trim)
+        .filter(|s| !s.is_empty());
+    sqlx::query("INSERT INTO season_passes (userid, campaign_id, helloasso_item_id, season, tariff, promo,
+            helloasso_order_id, recipient_first_name, recipient_last_name, recipient_email,
+            payer_first_name, payer_last_name, payer_email, review_reason)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+        ON CONFLICT (helloasso_item_id) DO UPDATE SET season = EXCLUDED.season,
+            tariff = EXCLUDED.tariff, promo = EXCLUDED.promo, active = true,
+            userid = EXCLUDED.userid, review_reason = EXCLUDED.review_reason,
+            helloasso_order_id = EXCLUDED.helloasso_order_id,
+            recipient_first_name = EXCLUDED.recipient_first_name,
+            recipient_last_name = EXCLUDED.recipient_last_name, recipient_email = EXCLUDED.recipient_email,
+            payer_first_name = EXCLUDED.payer_first_name, payer_last_name = EXCLUDED.payer_last_name,
+            payer_email = EXCLUDED.payer_email,
+            recipient_version = season_passes.recipient_version + CASE WHEN
+                (season_passes.userid, season_passes.recipient_first_name, season_passes.recipient_last_name,
+                 season_passes.recipient_email, season_passes.payer_first_name, season_passes.payer_last_name, season_passes.payer_email)
+                IS DISTINCT FROM (EXCLUDED.userid, EXCLUDED.recipient_first_name, EXCLUDED.recipient_last_name,
+                 EXCLUDED.recipient_email, EXCLUDED.payer_first_name, EXCLUDED.payer_last_name, EXCLUDED.payer_email)
+                THEN 1 ELSE 0 END")
+        .bind(matched.ok()).bind(campaign.id).bind(item.id).bind(campaign.season).bind(tariff).bind(promo)
+        .bind(order.id).bind(holder.first_name).bind(holder.last_name).bind(holder.email)
+        .bind(order.payer.first_name.as_deref().unwrap_or_default().trim())
+        .bind(order.payer.last_name.as_deref().unwrap_or_default().trim())
+        .bind(order.payer.email.as_deref().unwrap_or_default().trim()).bind(matched.err())
+        .execute(connection).await?;
+    Ok(true)
+}
+
 pub async fn for_season(pool: &PgPool, season: i16) -> Result<Vec<SeasonPass>> {
-    Ok(sqlx::query_as("SELECT p.id, p.userid, p.season, p.tariff, p.promo, p.printed, s.first_name, s.last_name, s.email,
+    Ok(sqlx::query_as("SELECT p.id, p.userid, p.season, p.tariff, p.promo, p.printed, p.review_reason,
+        COALESCE(s.first_name, p.recipient_first_name) AS first_name,
+        COALESCE(s.last_name, p.recipient_last_name) AS last_name,
+        COALESCE(s.email, p.recipient_email) AS email,
         (SELECT MAX(pay.season) FROM payments pay WHERE pay.staff = p.userid) AS latest_membership_season,
         EXISTS (SELECT 1 FROM presence pr JOIN needs n ON n.id = pr.needs
             WHERE pr.staff = p.userid AND (pr.first_half OR pr.second_half)
             AND n.day >= make_date($1::smallint::int - 1, 6, 1) AND n.day < make_date($1::smallint::int, 6, 1)) AS registered_this_season
-        FROM season_passes p JOIN staff s ON s.id = p.userid
-        WHERE p.season = $1 AND p.active ORDER BY p.printed, lower(s.last_name), lower(s.first_name), p.id")
+        FROM season_passes p LEFT JOIN staff s ON s.id = p.userid
+        WHERE p.season = $1 AND p.active
+        ORDER BY p.printed, lower(COALESCE(s.last_name, p.recipient_last_name)),
+            lower(COALESCE(s.first_name, p.recipient_first_name)), p.id")
         .bind(season).fetch_all(pool).await?)
 }
 

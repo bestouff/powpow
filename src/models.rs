@@ -621,7 +621,7 @@ pub struct SeasonPassCampaign {
 #[derive(Debug, sqlx::FromRow)]
 pub struct SeasonPass {
     pub id: uuid::Uuid,
-    pub userid: uuid::Uuid,
+    pub userid: Option<uuid::Uuid>,
     pub season: i16,
     pub tariff: String,
     pub promo: Option<String>,
@@ -631,6 +631,7 @@ pub struct SeasonPass {
     pub email: String,
     pub latest_membership_season: Option<i16>,
     pub registered_this_season: bool,
+    pub review_reason: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

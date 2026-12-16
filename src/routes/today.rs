@@ -49,6 +49,7 @@ pub async fn page(
                     season_passes: &season_passes,
                     season,
                     can_handle_cash,
+                    can_review_passes: staff.is_admin || staff.is_god,
                 },
             ),
         )

@@ -13,6 +13,8 @@ use crate::{
     database::season_passes as store,
 };
 
+pub mod recipients;
+
 pub async fn list(
     RequireStaff(staff): RequireStaff,
     State(state): State<AppState>,
@@ -30,6 +32,7 @@ pub async fn list(
                 &passes,
                 season,
                 can_handle_cash,
+                staff.is_admin || staff.is_god,
             ),
         )
             .into_response(),

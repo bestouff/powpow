@@ -20,6 +20,7 @@ pub struct TodayPage<'a> {
     pub season_passes: &'a [SeasonPass],
     pub season: i16,
     pub can_handle_cash: bool,
+    pub can_review_passes: bool,
 }
 
 pub fn today_page(prefix: &str, data: &TodayPage<'_>) -> Markup {
@@ -34,6 +35,7 @@ pub fn today_page(prefix: &str, data: &TodayPage<'_>) -> Markup {
         season_passes,
         season,
         can_handle_cash,
+        can_review_passes,
     } = data;
     let content = html! {
         div #notification-container {}
@@ -94,7 +96,7 @@ pub fn today_page(prefix: &str, data: &TodayPage<'_>) -> Markup {
                     (pdf_button(prefix, (!planning.is_empty()).then_some(today), "Planning d’aujourd’hui (PDF)", "Pas d’activité aujourd’hui"))
                     (pdf_button(prefix, tomorrow_pdf, "Planning de demain (PDF)", "Pas d’activité demain"))
                 }
-                (pass_recipients(prefix, season_passes, season, can_handle_cash))
+                (pass_recipients(prefix, season_passes, season, can_handle_cash, can_review_passes))
             }
         }
     };
@@ -114,6 +116,7 @@ pub fn pass_recipients(
     passes: &[SeasonPass],
     season: i16,
     can_handle_cash: bool,
+    can_review_passes: bool,
 ) -> Markup {
     html! {
         section #season-pass-recipients .mt-6 {
@@ -139,22 +142,48 @@ pub fn pass_recipients(
                         tbody {
                             @for pass in passes {
                                 tr .season-pass-printed[pass.printed] data-pass-id=(pass.id) {
-                                    td { a href={(prefix) "/person/" (pass.userid)} { (pass.first_name) " " (pass.last_name) } }
-                                    td { (pass.email) }
+                                    td {
+                                        @if let Some(userid) = pass.userid {
+                                            a href={(prefix) "/person/" (userid)} { (pass.first_name) " " (pass.last_name) }
+                                        } @else {
+                                            @if pass.first_name.is_empty() && pass.last_name.is_empty() {
+                                                "Bénéficiaire non renseigné"
+                                            } @else {
+                                                (pass.first_name) " " (pass.last_name)
+                                            }
+                                            " " span .tag.is-warning title=(pass.review_reason.as_deref().unwrap_or("Bénéficiaire à identifier")) { "À rapprocher" }
+                                        }
+                                        @if can_review_passes {
+                                            " " a .is-size-7 href={(prefix) "/season-passes/" (pass.id) "/recipient"} {
+                                                (if pass.userid.is_some() { "Corriger" } else { "Rapprocher" })
+                                            }
+                                        }
+                                    }
+                                    td { @if pass.email.is_empty() { "—" } @else { (pass.email) } }
                                     td { (pass.season) }
                                     td { (pass.tariff) }
                                     td { (pass.promo.as_deref().unwrap_or("—")) }
-                                    td { (super::membership_season_pill(pass.latest_membership_season, season)) }
                                     td {
-                                        @let planning_class = if pass.registered_this_season {
-                                            "is-success"
-                                        } else if pass.promo.as_deref().is_some_and(|code| !code.trim().is_empty()) {
-                                            "is-danger"
-                                        } else {
-                                            "is-light"
-                                        };
-                                        span class={"tag " (planning_class)} {
-                                            (if pass.registered_this_season { "Oui" } else { "Non" })
+                                        @if pass.userid.is_some() {
+                                            (super::membership_season_pill(pass.latest_membership_season, season))
+                                        } @else {
+                                            span .tag.is-light title="Bénéficiaire à identifier" { "?" }
+                                        }
+                                    }
+                                    td {
+                                        @if pass.userid.is_none() {
+                                            span .tag.is-light title="Bénéficiaire à identifier" { "?" }
+                                        } @else {
+                                            @let planning_class = if pass.registered_this_season {
+                                                "is-success"
+                                            } else if pass.promo.as_deref().is_some_and(|code| !code.trim().is_empty()) {
+                                                "is-danger"
+                                            } else {
+                                                "is-light"
+                                            };
+                                            span class={"tag " (planning_class)} {
+                                                (if pass.registered_this_season { "Oui" } else { "Non" })
+                                            }
                                         }
                                     }
                                     td {

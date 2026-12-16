@@ -36,7 +36,13 @@ async fn pole_rename_preserves_existing_data_and_triggers(pool: PgPool) -> Resul
         'presence', (SELECT jsonb_agg(to_jsonb(p) ORDER BY needs, staff) FROM presence p))")
         .fetch_one(&pool).await?;
 
-    assert_eq!(run_migrations(&pool).await?, 3);
+    let pending = i64::try_from(
+        sqlx::migrate!("./migrations")
+            .iter()
+            .filter(|migration| migration.version >= 52)
+            .count(),
+    )?;
+    assert_eq!(run_migrations(&pool).await?, pending);
     assert_eq!(run_migrations(&pool).await?, 0);
     let after: serde_json::Value = sqlx::query_scalar(
         "SELECT jsonb_build_object(

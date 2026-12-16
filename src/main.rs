@@ -534,6 +534,11 @@ fn build_router(app_state: AppState) -> Router {
         )
         .route("/api/season-passes", get(routes::season_passes::list))
         .route(
+            "/season-passes/{id}/recipient",
+            get(routes::season_passes::recipients::page)
+                .post(routes::season_passes::recipients::resolve),
+        )
+        .route(
             "/api/season-passes/{id}/printed",
             post(routes::season_passes::set_printed),
         )

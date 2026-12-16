@@ -1,4 +1,4 @@
-use crate::models::{HelloAssoOrder, HelloAssoOrderItem};
+use crate::models::HelloAssoOrderItem;
 
 pub struct CampaignSource {
     pub url: String,
@@ -64,13 +64,10 @@ fn nonempty(value: Option<&str>) -> Option<&str> {
     value.map(str::trim).filter(|s| !s.is_empty())
 }
 
-pub fn holder<'a>(
-    order: &'a HelloAssoOrder,
-    item: &'a HelloAssoOrderItem,
-) -> anyhow::Result<PassHolder<'a>> {
-    let user = item.user.as_ref().unwrap_or(&order.payer);
-    let first_name = nonempty(user.first_name.as_deref());
-    let last_name = nonempty(user.last_name.as_deref());
+pub fn holder(item: &HelloAssoOrderItem) -> PassHolder<'_> {
+    let user = item.user.as_ref();
+    let first_name = nonempty(user.and_then(|user| user.first_name.as_deref()));
+    let last_name = nonempty(user.and_then(|user| user.last_name.as_deref()));
     let custom_email = item
         .custom_fields
         .iter()
@@ -83,20 +80,97 @@ pub fn holder<'a>(
             })
         })
         .and_then(|field| nonempty(field.answer.as_deref()));
-    let email = custom_email
-        .or_else(|| nonempty(user.email.as_deref()))
-        .or_else(|| nonempty(order.payer.email.as_deref()));
-    let (Some(first_name), Some(last_name), Some(email)) = (first_name, last_name, email) else {
-        anyhow::bail!(
-            "HelloAsso item {}: missing pass holder name or email",
-            item.id
-        );
-    };
-    Ok(PassHolder {
-        first_name,
-        last_name,
-        email,
-    })
+    let email = custom_email.or_else(|| nonempty(user.and_then(|user| user.email.as_deref())));
+    PassHolder {
+        first_name: first_name.unwrap_or_default(),
+        last_name: last_name.unwrap_or_default(),
+        email: email.unwrap_or_default(),
+    }
+}
+
+/// A payer's email is household contact information, not the recipient's identity.
+pub fn match_holder(
+    holder: &PassHolder<'_>,
+    people: &[(uuid::Uuid, String, String)],
+) -> Result<uuid::Uuid, &'static str> {
+    let first = crate::auto_import::normalize_name(holder.first_name);
+    let last = crate::auto_import::normalize_name(holder.last_name);
+    if first.is_empty() || last.is_empty() {
+        return Err("Prénom ou nom du bénéficiaire manquant.");
+    }
+    let mut matches = people.iter().filter(|(_, f, l)| {
+        crate::auto_import::normalize_name(f) == first
+            && crate::auto_import::normalize_name(l) == last
+    });
+    match (matches.next(), matches.next()) {
+        (Some((id, _, _)), None) => Ok(*id),
+        (None, _) => Err("Aucune personne ne porte exactement ce prénom et ce nom."),
+        _ => Err("Plusieurs personnes portent ce prénom et ce nom."),
+    }
+}
+
+#[derive(sqlx::FromRow)]
+pub struct RecipientReview {
+    pub id: uuid::Uuid,
+    pub userid: Option<uuid::Uuid>,
+    pub helloasso_item_id: i64,
+    pub helloasso_order_id: Option<i64>,
+    pub season: i16,
+    pub tariff: String,
+    pub printed: bool,
+    pub recipient_first_name: String,
+    pub recipient_last_name: String,
+    pub recipient_email: String,
+    pub payer_first_name: String,
+    pub payer_last_name: String,
+    pub payer_email: String,
+    pub review_reason: Option<String>,
+    pub recipient_version: i64,
+}
+
+impl RecipientReview {
+    pub fn search_context(&self) -> crate::manual_import::Context {
+        crate::manual_import::Context {
+            source: crate::auto_import::Source::HelloAsso(self.helloasso_item_id),
+            season: self.season,
+            fields: crate::manual_import::StaffFields {
+                first_name: self.recipient_first_name.clone(),
+                last_name: self.recipient_last_name.clone(),
+                email: self.recipient_email.clone(),
+                ..Default::default()
+            },
+            payer_email: self.payer_email.clone(),
+            details: vec![],
+            warnings: vec![],
+            imported_to: self.userid,
+        }
+    }
+}
+
+pub struct RecipientCandidate {
+    pub person: crate::manual_import::Candidate,
+    pub previous_payer: bool,
+}
+
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum RecipientAction {
+    Link,
+    Create,
+}
+
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ResolveRecipient {
+    pub action: RecipientAction,
+    pub expected_version: i64,
+    pub staff_id: Option<uuid::Uuid>,
+    #[serde(default)]
+    pub first_name: String,
+    #[serde(default)]
+    pub last_name: String,
+    #[serde(default)]
+    pub email: String,
 }
 
 #[cfg(test)]
