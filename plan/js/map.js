@@ -1,6 +1,6 @@
 (()=>{
 'use strict';
-window.skiMap=function(T,geo,canvas,surface,camera,api){
+window.skiMap=function(T,geo,canvas,surface,camera,api,ink,height){
  const {clamp}=Course,ctx=canvas.getContext('2d'),v=new T.Vector3(),focus=new T.Vector3();
   const colors={green:'#148f57',blue:'#0673dd',red:'#dd2636',black:'#121d30'};
   const runColor=run=>colors[run.difficulty]||'#65727b';
@@ -8,7 +8,7 @@ window.skiMap=function(T,geo,canvas,surface,camera,api){
  let dest=base(),pose={...dest},active=true,id=api.selected,choice=-1,mouse=null,drag=null,items=[],targets=[],lift=-1;
  let w=innerWidth,h=innerHeight;
  const project=(x,y,z)=>{v.set(x,y,z).project(camera);return [(v.x+1)*w*.5,(1-v.y)*h*.5,v.z]};
- const pt=([x,y])=>project(x-geo.x0,geo.height(x,y)+7,geo.y0-y);
+ const pt=([x,y])=>project(x-geo.x0,height(x-geo.x0,geo.y0-y)+7,geo.y0-y);
  const near=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
  const stations=Object.entries(geo.station.places).map(([name,point])=>({name,point}));
  const top=geo.lifts.find(l=>/Sauzet/i.test(l.name));
@@ -45,10 +45,10 @@ window.skiMap=function(T,geo,canvas,surface,camera,api){
   let min=10,found=null;
   for(const s of targets)if(x>=s.x&&x<=s.x+s.w&&y>=s.y&&y<=s.y+s.h)return s.item;
   for(const item of items)for(let i=1;i<item.line.length;i++){
-   const a=item.line[i-1],b=item.line[i];if(a[2]>1||b[2]>1)continue;
+   const a=item.line[i-1],b=item.line[i];if(a[2]>1||b[2]>1||a[2]<-1||b[2]<-1)continue;
    const dx=b[0]-a[0],dy=b[1]-a[1],t=clamp(((x-a[0])*dx+(y-a[1])*dy)/(dx*dx+dy*dy||1),0,1);
    const d=Math.hypot(a[0]+dx*t-x,a[1]+dy*t-y)+(item.lift?2:0);
-   if(d<min){min=d;found=item}
+   if(d<min&&ink.visible(a.map((v,j)=>v+(b[j]-v)*t))){min=d;found=item}
   }
   return found;
  };
@@ -129,21 +129,22 @@ window.skiMap=function(T,geo,canvas,surface,camera,api){
  }
  function draw(time){
   ctx.clearRect(0,0,w,h);
+  ink.begin(w,h);
   if(api.place&&pose.r<560){items=[];targets=[];surface.style.cursor=drag?'grabbing':'grab';return}
   ctx.lineJoin='round';ctx.lineCap='round';
   items=[];targets=[];
   const compact=w<740;
   for(const [index,l] of geo.lifts.entries())items.push({index,lift:true,line:l.points.map(pt)});
-  for(const [index,r] of geo.runs.entries())items.push({index,line:r.nodes.filter((p,j)=>j%5===0||p===r.nodes.at(-1)).map(p=>project(p.x,p.h+1,p.z))});
+  for(const [index,r] of geo.runs.entries())items.push({index,line:r.nodes.map(p=>project(p.x,height(p.x,p.z)+1,p.z))});
   const visible=p=>p[2]<1&&p[2]>-1&&p[0]>0&&p[0]<w&&p[1]>0&&p[1]<h;
   function stroke(col,thick,dash=[]){ctx.strokeStyle=col;ctx.lineWidth=thick;ctx.setLineDash(dash);ctx.stroke();ctx.setLineDash([])}
   function dot(a,rad,col,border='#fff8e6'){
-   if(!visible(a))return;
+   if(!visible(a)||!ink.visible(a))return;
    ctx.beginPath();ctx.arc(a[0],a[1],rad,0,Math.PI*2);ctx.fillStyle=col;ctx.fill();stroke(border,1.7);
   }
   const boxes=[];
   function label(p,name,color,item,above=30,priority=false){
-   if(!visible(p))return;
+   if(!visible(p)||!priority&&!ink.visible(p))return;
    ctx.font='700 '+(compact?11:13)+'px "DM Sans"';
    const len=ctx.measureText(name).width+18,x=Math.round(p[0]-len*.5),y=Math.round(p[1]-above-12);
    if(!priority&&(x<0||x+len>w||y<0||y+24>h||boxes.some(b=>x<b[0]+b[2]+3&&x+len>b[0]-3&&Math.abs(y-b[1])<28)))return;
@@ -151,23 +152,22 @@ window.skiMap=function(T,geo,canvas,surface,camera,api){
    if(item)targets.push({item,x,y,w:len,h:24});
    ctx.beginPath();ctx.moveTo(p[0],p[1]);ctx.lineTo(p[0],y+12);stroke(color,1.7);
    ctx.beginPath();ctx.roundRect(x,y,len,24,5);ctx.fillStyle=color;ctx.fill();stroke('#fff7e2',1.25);
-   ctx.fillStyle='#fffaee';ctx.textAlign='center';ctx.fillText(name,p[0],y+16.5);dot(p,3.8,color);
+   ctx.fillStyle='#fffaee';ctx.textAlign='center';ctx.fillText(name,p[0],y+16.5);
+   if(!priority)dot(p,3.8,color);
   }
   const route=items.find(a=>!a.lift&&a.index===id);
   function paint(item){
    const {line,index}=item,selected=item.lift?index===lift:index===id&&lift<0;
    const r=item.lift?geo.lifts[index]:geo.runs[index],hot=selected||item===choice;
    if(!line.length)return;
-   ctx.beginPath();let start=true;
-   for(const p of line){if(p[2]>1||p[2]<-1){start=true;continue}ctx[start?'moveTo':'lineTo'](p[0],p[1]);start=false}
+   const stroke=(color,width,dash=[],alpha=1)=>ink.line(line,color,width,dash,alpha);
    const dash=r.estimated?[5,6]:[];
    const col=item.lift?'#243443':runColor(r);
    if(hot){stroke('#2a303ee0',9,dash);stroke('#fff4cf',6.5,dash);stroke(selected?'#ffb11a':col,4,dash)}
    else{
-    ctx.globalAlpha=clamp((pose.r-78)/405,.18,.97);
-    if(item.lift){stroke('#fff9ecab',3.3);stroke(col,1.9,[6,4])}
-    else {stroke('#fffff2de',compact?3:4.7,dash);stroke(col,compact?1.7:2.9,dash)}
-    ctx.globalAlpha=1;
+    const alpha=clamp((pose.r-78)/405,.18,.97);
+    if(item.lift){stroke('#fff9ecab',3.3,[],alpha);stroke(col,1.9,[6,4],alpha)}
+    else {stroke('#fffff2de',compact?3:4.7,dash,alpha);stroke(col,compact?1.7:2.9,dash,alpha)}
    }
    if(item.lift&&pose.r>340||hot){dot(line[0],hot?5:3,col);dot(line.at(-1),hot?5:3,col)}
   }
@@ -177,14 +177,13 @@ window.skiMap=function(T,geo,canvas,surface,camera,api){
   if(state)for(const a of items){
    const col=state.color((a.lift?geo.lifts:geo.runs)[a.index].status);
    // Piste : au milieu du tracé. Remontée : au départ, en bas.
-   const seen=a.line.filter(q=>q[2]<1&&q[2]>-1);
-   const p=a.lift?seen[0]:seen[Math.floor(seen.length*.5)];
+   const p=a.lift?a.line[0]:a.line[Math.floor(a.line.length*.5)];
    if(col&&p){dot(p,compact?6:7.2,'#1d2a33cc','#1d2a33cc');dot(p,compact?4.8:5.8,col,'#fffdf5')}
   }
   const selected=lift<0?route:items[lift];if(selected)paint(selected);
   if(lift<0&&geo.runs[id]){
    const r=geo.runs[id],p=r.nodes[Math.floor((time*.104%1)*r.nodes.length)];
-   dot(project(p.x,p.h+2,p.z),5.5,'white','#bb421b');
+   dot(project(p.x,height(p.x,p.z)+2,p.z),5.5,'white','#bb421b');
   }
   if(selected&&(pose.r>215||lift>=0)){
    const r=lift<0?geo.runs[id]:geo.lifts[lift],line=selected.line;

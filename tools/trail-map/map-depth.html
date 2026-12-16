@@ -1,0 +1,68 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Map terrain depth regression</title>
+<pre id="result">Running…</pre>
+<script src="../../plan/lib/three.min.js"></script>
+<script src="../../plan/js/map-ink.js"></script>
+<script>
+// Serve the repository root and open /tools/trail-map/map-depth.html.
+// A ridge hides the middle of a line even when both endpoints are visible.
+try {
+  const T = THREE, width = 320, height = 240;
+  const renderer = new T.WebGLRenderer({antialias: false});
+  renderer.setSize(width, height);
+  const target = new T.WebGLRenderTarget(width, height);
+  renderer.setRenderTarget(target);
+  const scene = new T.Scene();
+  const ridge = new T.Mesh(new T.BoxGeometry(2, 8, 2), new T.MeshBasicMaterial({color: '#65727b'}));
+  scene.add(ridge);
+  const camera = new T.PerspectiveCamera(54, width / height, .1, 100);
+  const ink = mapInk(T, camera, [ridge]);
+  function project(x) {
+    const p = new T.Vector3(x, 0, -2).project(camera);
+    return [(p.x + 1) * width / 2, (1 - p.y) * height / 2, p.z];
+  }
+  function pixel(p) {
+    const rgba = new Uint8Array(4);
+    renderer.readRenderTargetPixels(target, Math.floor(p[0]), height - 1 - Math.floor(p[1]), 1, 1, rgba);
+    return rgba.join(',');
+  }
+  function assert(value, message) { if (!value) throw Error(message); }
+  let checks = 0;
+  for (const z of [10, -10, 10]) {
+    camera.position.set(0, 0, z);
+    camera.lookAt(0, 0, 0);
+    camera.setViewOffset(width, height, -15, 5, width, height);
+    camera.updateMatrixWorld();
+    for (const selected of [false, true]) {
+      renderer.render(scene, camera);
+      ink.begin(width, height);
+      const line = [project(-4), project(4)], middle = project(0), edge = project(-3);
+      const before = pixel(middle), beforeEdge = pixel(edge);
+      assert(ink.visible(line[0]) && ink.visible(line[1]), 'both endpoints must be visible');
+      assert(ink.visible(middle) === (z < 0), 'anchor visibility must follow the ridge');
+      if (selected) {
+        ink.line(line, '#2a303ee0', 9);
+        ink.line(line, '#fff4cf', 6.5);
+      }
+      ink.line(line, selected ? '#ffb11a' : '#dd2636', selected ? 4 : 3);
+      ink.render(renderer);
+      assert((pixel(middle) === before) === (z > 0), 'terrain must occlude every stroke layer');
+      assert(pixel(edge) !== beforeEdge, 'the visible section must retain its color');
+      assert(renderer.autoClear, 'overlay must restore renderer state');
+      checks++;
+    }
+  }
+  // An empty frame must not retain markings from the preceding map frame.
+  renderer.render(scene, camera);
+  const before = pixel(project(-3));
+  ink.begin(width, height);
+  ink.render(renderer);
+  assert(pixel(project(-3)) === before, 'empty overlay must not redraw old geometry');
+  target.dispose();renderer.dispose();
+  document.querySelector('#result').textContent = `PASS: ${checks} rotated/depth-tested color and highlight cases; empty frame`;
+} catch (error) {
+  document.querySelector('#result').textContent = `FAIL: ${error.stack}`;
+  throw error;
+}
+</script>

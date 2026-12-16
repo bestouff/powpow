@@ -111,14 +111,16 @@ window.buildView=function(geo,images,api){
  const high=!(info&&/swiftshader|llvmpipe/i.test(gl.getParameter(info.UNMASKED_RENDERER_WEBGL)));
  renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap;
  const scene=new T.Scene(),camera=new T.PerspectiveCamera(54,innerWidth/innerHeight,.12,36000);
- const map=skiMap(T,geo,document.querySelector('#plan'),screen,camera,api);
+ const mountain=alpine(T,scene,geo,images,high);
+ const ink=mapInk(T,camera,mountain.meshes);
+ const map=skiMap(T,geo,document.querySelector('#plan'),screen,camera,api,ink,mountain.height);
  function resize(){
   renderer.setPixelRatio(Math.min(1.7,devicePixelRatio,(high?2840:1120)/innerWidth));
   renderer.setSize(innerWidth,innerHeight,false);
   camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();
  }
  resize();addEventListener('resize',resize);
- const mountain=alpine(T,scene,geo,images,high),woods=woodland(T,scene,geo);
+ const woods=woodland(T,scene,geo);
  const station=createStation(T,scene,geo,images),air=createIcare(T,scene,geo,screen);
  const rider=createJulien(T);scene.add(rider.group);
  const spray=flakes(scene,geo),markers=gates(scene,geo);
@@ -187,10 +189,10 @@ window.buildView=function(geo,images,api){
   markers.group.visible=rider.group.visible=!!p;
   air.update(dt,t,flight,weather);
   const focus=flight?air.follow(camera,dt):tour?fly(tour):overview?map.update(dt):chase(p,dt);
-  mountain(camera,dt,t,weather,overview,focus);
+  mountain.update(camera,dt,t,weather,overview,focus);
   woods(camera,weather,overview);station.update(t,camera,weather);
   renderer.render(scene,camera);
-  if(overview)map.draw(t);
+  if(overview){map.draw(t);ink.render(renderer)}
  }
  return {draw,renderer,camera,map,air,
   start(){markers.build();spray(null,0);fresh=true},

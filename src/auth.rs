@@ -44,6 +44,7 @@ fn public_path(path: &str, method: &axum::http::Method) -> bool {
             || path.starts_with("/webcam/")
             || path == "/api/webcam/latest"
             || path == "/api/equipments"
+            || path == "/favicon.ico"
             || path == "/plan"
             || path.starts_with("/plan/"))
     {

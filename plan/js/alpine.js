@@ -286,9 +286,10 @@ function alpine(T,scene,geo,images,high=true){
   if(skirt){edge(0,1,n);edge(n,stride,m);edge(m*stride+n,-1,n);edge(m*stride,-stride,m)}
   const g=new T.BufferGeometry();
   for(const [name,v,num]of [['position',pos,3],['normal',normal,3],['curve',curve,1]])g.setAttribute(name,new T.BufferAttribute(v,num));
-  g.setIndex(new T.BufferAttribute(ids,1));g.computeBoundingSphere();return g;
+  g.setIndex(new T.BufferAttribute(ids,1));g.computeBoundingSphere();g.computeBoundingBox();return g;
  }
- function mesh(g){const o=new T.Mesh(g,mat);o.receiveShadow=true;scene.add(o);return o}
+ const meshes=[];
+ function mesh(g){const o=new T.Mesh(g,mat);o.receiveShadow=true;scene.add(o);meshes.push(o);return o}
  const tiles=[];
  for(let z=-3000;z<2000;z+=200)for(let x=-3000;x<3000;x+=200){
   const rough=chunk(x,z,200,200,10,true);tiles.push({x,z,rough,o:mesh(rough)});
@@ -333,7 +334,17 @@ function alpine(T,scene,geo,images,high=true){
   if(map&&light.shadow.autoUpdate)fog.density=.00037;else if(map)fog.density=.000119;
   weatherSnow.update(camera,dt);lod(camera);
  }
- return update;
+ // Match the triangles actually rendered, so markings don't sink into coarse tiles.
+ function height(x,z){
+  if(x<-3000||x>=3000||z<-3000||z>=2000)return geo.at(x,z);
+  const tile=tiles[Math.floor((z+3000)/200)*30+Math.floor((x+3000)/200)];
+  const step=tile.o.geometry===tile.fine?2:10;
+  const a=Math.floor(x/step)*step,b=Math.floor(z/step)*step,u=(x-a)/step,v=(z-b)/step;
+  const h00=geo.at(a,b),h11=geo.at(a+step,b+step);
+  return u>v?h00*(1-u)+geo.at(a+step,b)*(u-v)+h11*v:
+   h00*(1-v)+geo.at(a,b+step)*(v-u)+h11*u;
+ }
+ return {update,meshes,height};
 }
 window.alpine=alpine;
 })();

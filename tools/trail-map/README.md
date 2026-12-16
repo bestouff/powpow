@@ -26,3 +26,9 @@ existantes et assembler le nouveau `trail-3d.src.js` avec celles-ci.
 
 Test de synchronisation des états et difficultés :
 `node --test tools/trail-map/ouverture.test.cjs`.
+
+Tests des étiquettes, points et sélections masqués par le relief :
+`node --test tools/trail-map/map-occlusion.test.cjs`.
+Pour vérifier aussi les pixels WebGL (couleurs et surbrillance), servir la racine
+du dépôt avec `python3 -m http.server 8765`, puis ouvrir
+`http://localhost:8765/tools/trail-map/map-depth.html`. La page doit afficher `PASS`.

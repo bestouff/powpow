@@ -30,6 +30,28 @@ fn sanitise_image_mime(ct: &str) -> &'static str {
         .unwrap_or("image/jpeg")
 }
 
+/// Resolve the site's CMS favicon for static pages and browser icon requests.
+pub async fn favicon(State(state): State<AppState>, headers: HeaderMap) -> Response {
+    let mut response = match database::get_content(&state.db, templates::FAVICON_SLUG).await {
+        Ok(block) => match block.and_then(|block| block.image_id) {
+            Some(id) => {
+                Redirect::temporary(&format!("{}/content-images/{id}", get_prefix(&headers)))
+                    .into_response()
+            }
+            None => StatusCode::NOT_FOUND.into_response(),
+        },
+        Err(e) => {
+            error!("Failed to get favicon: {e}");
+            StatusCode::INTERNAL_SERVER_ERROR.into_response()
+        }
+    };
+    response.headers_mut().insert(
+        header::CACHE_CONTROL,
+        header::HeaderValue::from_static("no-cache"),
+    );
+    response
+}
+
 /// Serve a CMS image by UUID (public, cached).
 pub async fn serve_content_image(
     State(state): State<AppState>,

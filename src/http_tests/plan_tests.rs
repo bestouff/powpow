@@ -2,6 +2,96 @@ use super::*;
 
 #[sqlx::test]
 #[ignore = "requires DATABASE_URL pointing to PostgreSQL"]
+async fn game_favicon_follows_the_homepage_with_proxy_prefixes(pool: PgPool) -> anyhow::Result<()> {
+    let mut state = state(pool);
+    state.config.plan_directory =
+        Some(std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("plan"));
+    let (person, cookie) = member(&state, "unpaid-favicon@example.org").await?;
+    sqlx::query("DELETE FROM payments WHERE staff = $1")
+        .bind(person.id)
+        .execute(&state.db)
+        .await?;
+    let app = build_router(state.clone());
+
+    for path in ["/plan/", "/plan/credits.html"] {
+        let body =
+            response_text(request(&app, "GET", path, None, serde_json::Value::Null).await).await?;
+        assert!(body.contains(r#"rel="icon" href="../favicon.ico""#));
+    }
+    // Replacing and removing the CMS image must not leave the old icon cached.
+    for image in [Some(b"first".to_vec()), Some(b"second".to_vec()), None] {
+        let id = if let Some(data) = image.as_ref() {
+            Some(
+                database::create_content_image(&state.db, data.clone(), "image/png", "icon.png")
+                    .await?,
+            )
+        } else {
+            None
+        };
+        database::update_content(&state.db, "favicon", "Station", "", id, None, None).await?;
+        for prefix in ["", "/powpow"] {
+            for session in ["", cookie.as_str()] {
+                for method in ["GET", "HEAD"] {
+                    let response = app
+                        .clone()
+                        .oneshot(
+                            Request::builder()
+                                .method(method)
+                                .uri("/favicon.ico")
+                                .header("x-forwarded-prefix", prefix)
+                                .header("cookie", session)
+                                .body(Body::empty())?,
+                        )
+                        .await?;
+                    assert_eq!(response.headers()["cache-control"], "no-cache");
+                    if let Some(id) = id {
+                        assert_eq!(response.status(), StatusCode::TEMPORARY_REDIRECT);
+                        let location = format!("{prefix}/content-images/{id}");
+                        assert_eq!(response.headers()["location"], location);
+                        let home = app
+                            .clone()
+                            .oneshot(
+                                Request::builder()
+                                    .uri("/")
+                                    .header("x-forwarded-prefix", prefix)
+                                    .body(Body::empty())?,
+                            )
+                            .await?;
+                        assert!(
+                            response_text(home)
+                                .await?
+                                .contains(&format!(r#"rel="icon" href="{location}""#))
+                        );
+                    } else {
+                        assert_eq!(response.status(), StatusCode::NOT_FOUND);
+                    }
+                    if method == "HEAD" {
+                        assert_eq!(response_text(response).await?, "");
+                    }
+                }
+            }
+        }
+        if let Some(id) = id {
+            let response = request(
+                &app,
+                "GET",
+                &format!("/content-images/{id}"),
+                Some(&cookie),
+                serde_json::Value::Null,
+            )
+            .await;
+            assert_eq!(response.status(), StatusCode::OK);
+            assert_eq!(
+                to_bytes(response.into_body(), 100).await?.as_ref(),
+                image.unwrap()
+            );
+        }
+    }
+    Ok(())
+}
+
+#[sqlx::test]
+#[ignore = "requires DATABASE_URL pointing to PostgreSQL"]
 async fn equipments_api_is_public_and_lists_statuses(pool: PgPool) -> anyhow::Result<()> {
     let state = state(pool);
     sqlx::query("UPDATE equipments SET status = 'open' WHERE name = 'Ecole' AND equipment_type = 'ski-slope'")

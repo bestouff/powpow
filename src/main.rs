@@ -707,6 +707,7 @@ fn build_router(app_state: AppState) -> Router {
             get(routes::content::content_edit).post(routes::content::content_save),
         )
         .route("/api/equipments", get(routes::plan::equipments))
+        .route("/favicon.ico", get(routes::content::favicon))
         .route("/plan", get(routes::plan::redirect))
         .route("/plan/", get(routes::plan::index))
         .route("/plan/{*path}", get(routes::plan::asset))
