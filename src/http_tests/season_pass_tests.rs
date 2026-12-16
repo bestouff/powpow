@@ -1117,7 +1117,7 @@ async fn pass_migration_retains_legacy_links_printing_and_submitted_names(
 
 #[sqlx::test]
 #[ignore = "requires DATABASE_URL pointing to PostgreSQL"]
-async fn pass_purchase_times_sort_newest_first_within_printing_groups(
+async fn pass_purchase_times_sort_oldest_first_within_printing_groups(
     pool: PgPool,
 ) -> anyhow::Result<()> {
     let state = pass_state(pool);
@@ -1151,10 +1151,10 @@ async fn pass_purchase_times_sort_newest_first_within_printing_groups(
             .iter()
             .map(|p| p.last_name.as_str())
             .collect::<Vec<_>>(),
-        ["Zulu", "Alpha", "Unknown", "Bravo", "Zeta"]
+        ["Alpha", "Zulu", "Unknown", "Zeta", "Bravo"]
     );
     let purchased_at: chrono::DateTime<chrono::Utc> = "2026-12-16T08:01:00Z".parse()?;
-    assert_eq!(passes[0].purchased_at, Some(purchased_at));
+    assert_eq!(passes[1].purchased_at, Some(purchased_at));
     assert_eq!(passes[2].purchased_at, None);
     for path in ["/today", "/api/season-passes"] {
         let body =
@@ -1177,7 +1177,8 @@ async fn pass_purchase_times_sort_newest_first_within_printing_groups(
                     .format("%d/%m/%Y %H:%M")
             )));
     }
-    let endpoint = format!("/api/season-passes/{}/printed", passes[4].id);
+    let zeta = passes.iter().find(|pass| pass.last_name == "Zeta").unwrap();
+    let endpoint = format!("/api/season-passes/{}/printed", zeta.id);
     assert_eq!(
         request(
             &app,
@@ -1196,7 +1197,7 @@ async fn pass_purchase_times_sort_newest_first_within_printing_groups(
             .iter()
             .map(|p| p.last_name.as_str())
             .collect::<Vec<_>>(),
-        ["Zulu", "Alpha", "Zeta", "Unknown", "Bravo"]
+        ["Zeta", "Alpha", "Zulu", "Unknown", "Bravo"]
     );
     Ok(())
 }

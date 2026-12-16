@@ -184,7 +184,7 @@ pub async fn for_season(pool: &PgPool, season: i16) -> Result<Vec<SeasonPass>> {
             AND n.day >= make_date($1::smallint::int - 1, 6, 1) AND n.day < make_date($1::smallint::int, 6, 1)) AS registered_this_season
         FROM season_passes p LEFT JOIN staff s ON s.id = p.userid
         WHERE p.season = $1 AND p.active
-        ORDER BY p.printed, p.purchased_at DESC NULLS LAST, lower(COALESCE(s.last_name, p.recipient_last_name)),
+        ORDER BY p.printed, p.purchased_at ASC NULLS LAST, lower(COALESCE(s.last_name, p.recipient_last_name)),
             lower(COALESCE(s.first_name, p.recipient_first_name)), p.id")
         .bind(season).fetch_all(pool).await?)
 }
