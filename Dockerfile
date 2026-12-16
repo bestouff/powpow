@@ -36,6 +36,7 @@ WORKDIR /app
 
 # Copy the binary from builder
 COPY --from=builder /app/target/release/powpow /app/powpow
+COPY plan /usr/share/powpow/plan
 
 # Expose the port
 EXPOSE 3000

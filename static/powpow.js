@@ -2873,7 +2873,10 @@ function scrollCalendarToToday() {
   if (!frame || !("IntersectionObserver" in window)) return;
   if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
   var probe = document.createElement("canvas");
-  if (!(probe.getContext && probe.getContext("webgl"))) return;
+  var context = probe.getContext && probe.getContext("webgl");
+  if (!context) return;
+  var lose = context.getExtension("WEBGL_lose_context");
+  if (lose) lose.loseContext();
   var seen = new IntersectionObserver(function (entries) {
     if (!entries.some(function (e) { return e.isIntersecting; })) return;
     seen.disconnect();

@@ -16,7 +16,7 @@ use serde::Serialize;
 use tokio_util::io::ReaderStream;
 use tracing::error;
 
-use crate::{AppState, database, get_prefix};
+use crate::{AppState, database, get_prefix, models::PisteDifficulty};
 
 /// Une ligne de l'état public : rien d'autre que ce que la page d'accueil affiche déjà.
 #[derive(Debug, Serialize)]
@@ -27,6 +27,8 @@ pub struct PublicEquipment {
     pub kind: String,
     /// `open`, `partial` ou `closed`.
     pub status: String,
+    /// `green`, `blue`, `red`, `black`, ou `null` si non renseignée.
+    pub difficulty: Option<&'static str>,
 }
 
 /// `GET /api/equipments` : état d'ouverture des pistes et des téléskis.
@@ -39,6 +41,12 @@ pub async fn equipments(State(state): State<AppState>) -> Response {
                     name: e.name,
                     kind: e.kind.to_string(),
                     status: e.status.to_string(),
+                    difficulty: e.difficulty.map(|difficulty| match difficulty {
+                        PisteDifficulty::Verte => "green",
+                        PisteDifficulty::Bleue => "blue",
+                        PisteDifficulty::Rouge => "red",
+                        PisteDifficulty::Noire => "black",
+                    }),
                 })
                 .collect();
             ([(header::CACHE_CONTROL, "public, max-age=60")], Json(body)).into_response()
@@ -110,10 +118,13 @@ async fn serve(state: &AppState, path: &str, method: &Method) -> Response {
     let Some(relative) = safe_relative(path) else {
         return StatusCode::NOT_FOUND.into_response();
     };
-    let full = root.join(&relative);
-    let Ok(file) = tokio::fs::File::open(&full).await else {
+    let root = root.clone();
+    let file_path = relative.clone();
+    let Ok(Ok(file)) = tokio::task::spawn_blocking(move || open_asset(&root, &file_path)).await
+    else {
         return StatusCode::NOT_FOUND.into_response();
     };
+    let file = tokio::fs::File::from_std(file);
     let Ok(meta) = file.metadata().await else {
         return StatusCode::NOT_FOUND.into_response();
     };
@@ -142,6 +153,25 @@ async fn serve(state: &AppState, path: &str, method: &Method) -> Response {
     headers.insert(header::CONTENT_LENGTH, HeaderValue::from(meta.len()));
     headers.insert(header::CACHE_CONTROL, HeaderValue::from_static(cache));
     response
+}
+
+/// Walk from an open root directory, refusing symlinks in every component.
+/// Relative descriptor-based opens also prevent a directory/symlink swap from
+/// redirecting a request outside the root between checking and opening a file.
+fn open_asset(root: &Path, relative: &Path) -> std::io::Result<std::fs::File> {
+    use rustix::fs::{Mode, OFlags, openat};
+
+    let mut file = std::fs::File::open(root)?;
+    let mut parts = relative.iter().peekable();
+    while let Some(part) = parts.next() {
+        // NONBLOCK avoids waiting forever on a FIFO before the regular-file check.
+        let mut flags = OFlags::RDONLY | OFlags::CLOEXEC | OFlags::NOFOLLOW | OFlags::NONBLOCK;
+        if parts.peek().is_some() {
+            flags |= OFlags::DIRECTORY;
+        }
+        file = openat(&file, part, flags, Mode::empty())?.into();
+    }
+    Ok(file)
 }
 
 #[cfg(test)]

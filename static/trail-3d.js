@@ -15,6 +15,27 @@
     canvas.setAttribute("aria-hidden", "true");
     var gl = canvas.getContext("webgl", { antialias: true, alpha: true, premultipliedAlpha: false, depth: false });
     if (!gl) return;
+    var stopped = false;
+    var original = Array.from(svg.querySelectorAll("[data-i]")).map(function (el) {
+      return { el: el, attributes: ["d", "cx", "cy", "transform"].map(function (name) {
+        return [name, el.getAttribute(name)];
+      }) };
+    });
+    function fallback() {
+      stopped = true;
+      cancelAnimationFrame(raf);
+      window.removeEventListener("scroll", onScroll);
+      window.removeEventListener("resize", onScroll);
+      frame.classList.remove("is-3d");
+      canvas.remove();
+      original.forEach(function (saved) {
+        saved.attributes.forEach(function (attribute) {
+          if (attribute[1] === null) saved.el.removeAttribute(attribute[0]);
+          else saved.el.setAttribute(attribute[0], attribute[1]);
+        });
+      });
+    }
+    canvas.addEventListener("webglcontextlost", fallback, { once: true });
 
     // ── Relief ────────────────────────────────────────────────────────────
     var nx = DATA.nx, nz = DATA.nz, box = DATA.box;
@@ -176,6 +197,7 @@
     }
     function draw() {
       raf = 0;
+      if (stopped || gl.isContextLost()) { fallback(); return; }
       yaw += (goalYaw - yaw) * 0.12; tilt += (goalTilt - tilt) * 0.12;
       var M = mul(PV, world(yaw, tilt));
       size();
@@ -187,6 +209,7 @@
       if (Math.abs(goalYaw - yaw) > 0.0004 || Math.abs(goalTilt - tilt) > 0.0004) raf = requestAnimationFrame(draw);
     }
     function onScroll() {
+      if (stopped) return;
       var r = frame.getBoundingClientRect(), vh = window.innerHeight || 1;
       // -1 quand le plan entre par le bas, 0 au centre de l'écran, +1 quand il sort par le haut.
       var p = Math.max(-1, Math.min(1, ((vh / 2) - (r.top + r.height / 2)) / ((vh + r.height) / 2)));
@@ -195,14 +218,15 @@
     }
     var image = new Image();
     image.onload = function () {
+      if (stopped || gl.isContextLost()) { fallback(); return; }
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, image);
       frame.insertBefore(canvas, svg);
-      onScroll(); draw();
       window.addEventListener("scroll", onScroll, { passive: true });
       window.addEventListener("resize", onScroll);
+      onScroll();
     };
     image.src = img.currentSrc || img.src;
-    window.trailMap3d = { set: function (p) { goalYaw = p * 0.12; goalTilt = -p * 0.05; if (!raf) raf = requestAnimationFrame(draw); } };
+    window.trailMap3d = { set: function (p) { if (stopped) return; goalYaw = p * 0.12; goalTilt = -p * 0.05; if (!raf) raf = requestAnimationFrame(draw); } };
   }
 
   document.querySelectorAll(".trail-map-frame").forEach(function (frame) {

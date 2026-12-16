@@ -10,12 +10,15 @@ async fn equipments_api_is_public_and_lists_statuses(pool: PgPool) -> anyhow::Re
     sqlx::query("UPDATE equipments SET status = 'partial' WHERE name = 'Sauzet' AND equipment_type = 'ski-tow'")
         .execute(&state.db)
         .await?;
+    sqlx::query("UPDATE equipments SET difficulty = 'noire' WHERE name = 'Bois Bossu' AND equipment_type = 'ski-slope'")
+        .execute(&state.db)
+        .await?;
     let (person, cookie) = member(&state, "unpaid-plan@example.org").await?;
     sqlx::query("DELETE FROM payments WHERE staff = $1")
         .bind(person.id)
         .execute(&state.db)
         .await?;
-    let app = build_router(state);
+    let app = build_router(state.clone());
     for session in [None, Some(cookie.as_str())] {
         let response = request(
             &app,
@@ -30,17 +33,35 @@ async fn equipments_api_is_public_and_lists_statuses(pool: PgPool) -> anyhow::Re
         let list: Vec<serde_json::Value> = serde_json::from_str(&response_text(response).await?)?;
         assert_eq!(list.len(), 14);
         assert!(list.contains(
-            &serde_json::json!({"name": "Ecole", "type": "ski-slope", "status": "open"})
+            &serde_json::json!({"name": "Ecole", "type": "ski-slope", "status": "open", "difficulty": "green"})
         ));
         assert!(list.contains(
-            &serde_json::json!({"name": "Sauzet", "type": "ski-tow", "status": "partial"})
+            &serde_json::json!({"name": "Sauzet", "type": "ski-tow", "status": "partial", "difficulty": null})
         ));
         assert!(list.contains(
-            &serde_json::json!({"name": "La Combe", "type": "ski-slope", "status": "closed"})
+            &serde_json::json!({"name": "La Combe", "type": "ski-slope", "status": "closed", "difficulty": "red"})
+        ));
+        assert!(list.contains(
+            &serde_json::json!({"name": "Le S", "type": "ski-slope", "status": "closed", "difficulty": "blue"})
+        ));
+        assert!(list.contains(
+            &serde_json::json!({"name": "Bois Bossu", "type": "ski-slope", "status": "closed", "difficulty": "black"})
         ));
         // Pas d'identifiant interne ni d'autre champ.
-        assert!(list.iter().all(|e| e.as_object().unwrap().len() == 3));
+        assert!(list.iter().all(|e| e.as_object().unwrap().len() == 4));
     }
+    sqlx::query("UPDATE equipments SET difficulty = 'rouge' WHERE name = 'Le S' AND equipment_type = 'ski-slope'")
+        .execute(&state.db).await?;
+    let response = request(
+        &app,
+        "GET",
+        "/api/equipments",
+        None,
+        serde_json::Value::Null,
+    )
+    .await;
+    let list: Vec<serde_json::Value> = serde_json::from_str(&response_text(response).await?)?;
+    assert!(list.contains(&serde_json::json!({"name": "Le S", "type": "ski-slope", "status": "closed", "difficulty": "red"})));
     Ok(())
 }
 
@@ -61,6 +82,15 @@ async fn plan_serves_game_files_publicly_and_stays_in_its_directory(
     std::fs::write(root.join("assets/hilaire.gz"), [0x1f, 0x8b, 8, 0])?;
     std::fs::write(root.join(".env"), "SECRET=1")?;
     std::fs::write(directory.path().join("outside.txt"), "secret")?;
+    std::os::unix::fs::symlink(directory.path().join("outside.txt"), root.join("leak.txt"))?;
+    std::os::unix::fs::symlink(directory.path(), root.join("escape"))?;
+    std::os::unix::fs::symlink(root.join(".env"), root.join("hidden.txt"))?;
+    std::os::unix::fs::symlink(root.join("js"), root.join("linked-js"))?;
+    rustix::fs::mkfifoat(
+        rustix::fs::CWD,
+        root.join("pipe"),
+        rustix::fs::Mode::RUSR | rustix::fs::Mode::WUSR,
+    )?;
 
     // Sans PLAN_DIRECTORY, le plan n'existe pas.
     let app = build_router(state(pool.clone()));
@@ -127,8 +157,17 @@ async fn plan_serves_game_files_publicly_and_stays_in_its_directory(
         "/plan/.env",
         "/plan/missing.js",
         "/plan/js",
+        "/plan/leak.txt",
+        "/plan/escape/outside.txt",
+        "/plan/hidden.txt",
+        "/plan/linked-js/ride.js",
+        "/plan/pipe",
     ] {
-        let response = request(&app, "GET", path, None, serde_json::Value::Null).await;
+        let response = tokio::time::timeout(
+            std::time::Duration::from_secs(2),
+            request(&app, "GET", path, None, serde_json::Value::Null),
+        )
+        .await?;
         assert_eq!(response.status(), StatusCode::NOT_FOUND, "{path}");
     }
 
@@ -159,6 +198,7 @@ async fn home_shows_colored_mini_map_and_plan_button_only_when_configured(
         response_text(request(&app, "GET", "/", None, serde_json::Value::Null).await).await?;
     assert!(body.contains("class=\"trail-map-svg\""));
     assert!(body.contains("Le S · Ouverte"));
+    assert!(body.contains(r##"stroke="#2196f3" data-i="4""##));
     assert!(!body.contains("Tester les pistes en 3D"));
     assert!(!body.contains("href=\"/plan/\""));
 

@@ -6,6 +6,12 @@ use crate::{
 use chrono::Datelike;
 use maud::{Markup, PreEscaped, html};
 
+#[derive(Clone, Copy)]
+pub struct HomeAccess {
+    pub logged_in: bool,
+    pub membership_required: bool,
+}
+
 #[allow(clippy::too_many_arguments)]
 pub fn index(
     prefix: &str,
@@ -16,13 +22,16 @@ pub fn index(
     contents: &ContentMap,
     dicton: Option<&str>,
     news_items: &[NewsRow],
-    logged_in: bool,
-    membership_required: bool,
+    access: HomeAccess,
     association_slug: &str,
     webcam: Option<&Frame>,
     plan_enabled: bool,
 ) -> Markup {
     let p = prefix;
+    let HomeAccess {
+        logged_in,
+        membership_required,
+    } = access;
 
     // Split equipments into slopes and ski tows
     let slopes: Vec<&Equipment> = equipments

@@ -1,13 +1,15 @@
-import asyncio, json
+import argparse, asyncio, json
+from pathlib import Path
 from playwright.async_api import async_playwright
-async def main():
+HERE = Path(__file__).resolve().parent
+async def main(args):
     async with async_playwright() as p:
-        b = await p.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist'])
+        b = await p.chromium.launch(executable_path=args.browser, args=['--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist'])
         pg = await (await b.new_context(viewport={'width':1600,'height':1000},device_scale_factor=2)).new_page()
-        await pg.goto('http://127.0.0.1:8765/?qa'); await pg.wait_for_selector('#boot', state='detached', timeout=150000)
+        await pg.goto(args.url); await pg.wait_for_selector('#boot', state='detached', timeout=150000)
         await pg.add_style_tag(content='#ui,#plan{visibility:hidden!important}')
         await pg.wait_for_timeout(7000)
-        await pg.screenshot(path='terrain.png')
+        await pg.screenshot(path=HERE / 'terrain.png')
         data = await pg.evaluate("""()=>{
           const {view,geo}=probe, cam=view.camera;
           const PV=new THREE.Matrix4().multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse);
@@ -27,7 +29,11 @@ async def main():
             top:(()=>{const [x,y]=geo.lifts.find(l=>/Sauzet/.test(l.name)).points.at(-1);return [q(x-geo.x0),q(geo.height(x,y)),q(geo.y0-y)]})(),
             front:(()=>{const [x,y]=geo.station.places['Front de neige'];return [q(x-geo.x0),q(geo.height(x,y)),q(geo.y0-y)]})()};
         }""")
-        json.dump(data, open('terrain3d.json','w'))
+        (HERE / 'terrain3d.json').write_text(json.dumps(data), encoding='utf-8')
         print(data['box'], data['NX'], data['NZ'], round(data['hmin']), round(data['hmax']), data['cam'])
         await b.close()
-asyncio.run(main())
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description='Capture the terrain and camera of the bundled game.')
+    parser.add_argument('--url', default='http://127.0.0.1:8765/?qa')
+    parser.add_argument('--browser', help='Chromium executable; defaults to Playwright\'s installed Chromium')
+    asyncio.run(main(parser.parse_args()))

@@ -2665,6 +2665,7 @@ dependencies = [
  "ring",
  "rlibphonenumber",
  "rss",
+ "rustix",
  "rustls",
  "serde",
  "serde_json",

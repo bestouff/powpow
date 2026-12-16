@@ -1,6 +1,9 @@
 import json, math, base64, struct
+from pathlib import Path
 from PIL import Image
-D=json.load(open('terrain3d.json'))
+HERE = Path(__file__).resolve().parent
+STATIC = HERE.parent.parent / 'static'
+D=json.loads((HERE / 'terrain3d.json').read_text(encoding='utf-8'))
 PV=D['pv']  # colonne-major (three.js)
 VW,VH=1600,1000
 def proj(x,y,z):
@@ -42,16 +45,15 @@ for it in items:
 top=f(proj(*D['top'])); front=f(proj(*D['front']))
 # Image : zone de découpe élargie pour que la rotation reste sur l'image
 k=2  # facteur pixel de la capture
-shot=Image.open('terrain.png').convert('RGB')
+shot=Image.open(HERE / 'terrain.png').convert('RGB')
 ext=[crop[0]-crop[2]*.16, crop[1]-crop[3]*.14, crop[2]*1.32, crop[3]*1.28]
 ext[0]=max(0,ext[0]); ext[1]=max(0,ext[1]); ext[2]=min(VW-ext[0],ext[2]); ext[3]=min(VH-ext[1],ext[3])
 part=shot.crop((round(ext[0]*k),round(ext[1]*k),round((ext[0]+ext[2])*k),round((ext[1]+ext[3])*k)))
 TW=1600; img=part.resize((TW,round(TW*part.height/part.width)),Image.LANCZOS)
-img.save('trail-map.webp','WEBP',quality=60,method=6)
-import os
+img.save(STATIC / 'trail-map.webp','WEBP',quality=60,method=6)
 # Position du cadre (crop) dans l'image élargie, en % pour le CSS de l'image fixe
 img_css=dict(width=ext[2]/crop[2]*100, height=ext[3]/crop[3]*100, left=(ext[0]-crop[0])/crop[2]*100, top=(ext[1]-crop[1])/crop[3]*100)
-json.dump(dict(W=W,H=H,items=out,top=top,front=front,alt=dict(top=round(D['top'][1]),front=round(D['front'][1])),img=img_css),open('svgdata.json','w'),ensure_ascii=False)
+(HERE / 'svgdata.json').write_text(json.dumps(dict(W=W,H=H,items=out,top=top,front=front,alt=dict(top=round(D['top'][1]),front=round(D['front'][1])),img=img_css),ensure_ascii=False), encoding='utf-8')
 # Données 3D pour le moteur
 h=D['h']; hmin=D['hmin']
 hq=[max(0,min(65535,round((v-hmin)*10))) for v in h]
@@ -60,5 +62,7 @@ three=dict(pv=[round(v,7) for v in PV], view=[VW,VH], crop=[round(c,3) for c in 
            box=[round(v,2) for v in D['box']], nx=D['NX'], nz=D['NZ'], hmin=round(hmin,2), h=hb,
            items=[dict(p=[[round(c,1) for c in p] for p in it['p3']], dot=o['dot_t'], tag=o.get('tag')) for it,o in zip(items,out)],
            top=D['top'], front=D['front'])
-open('trail-3d-data.json','w').write(json.dumps(three,separators=(',',':')))
-print('W,H',W,H,'img',img.size,os.path.getsize('trail-map.webp')//1024,'Ko','data',os.path.getsize('trail-3d-data.json')//1024,'Ko', 'img_css',{k:round(v,2) for k,v in img_css.items()})
+data=json.dumps(three,separators=(',',':'))
+(HERE / 'trail-3d-data.json').write_text(data, encoding='utf-8')
+(STATIC / 'trail-3d.js').write_text((HERE / 'trail-3d.src.js').read_text(encoding='utf-8').replace('__DATA__',data), encoding='utf-8')
+print('W,H',W,H,'img',img.size,(STATIC / 'trail-map.webp').stat().st_size//1024,'Ko','data',len(data)//1024,'Ko', 'img_css',{k:round(v,2) for k,v in img_css.items()})

@@ -11,9 +11,9 @@ RUST_IMAGE := rust:1.97-trixie
 
 deb: $(DEB)
 
-$(DEB): target/release-trixie/powpow .env.example Makefile $(shell find pkg -type f)
+$(DEB): target/release-trixie/powpow .env.example Makefile $(shell find pkg plan -type f)
 	rm -rf _deb
-	mkdir -p _deb/DEBIAN _deb/usr/sbin _deb/etc _deb/lib/systemd/system
+	mkdir -p _deb/DEBIAN _deb/usr/sbin _deb/etc _deb/lib/systemd/system _deb/usr/share/powpow
 	sed 's/@@PKG@@/$(PKG)/;s/@@VERSION@@/$(VERSION)/;s/@@ARCH@@/$(ARCH)/' pkg/control.in > _deb/DEBIAN/control
 	echo /etc/powpow.conf > _deb/DEBIAN/conffiles
 	cp pkg/postinst pkg/prerm pkg/postrm _deb/DEBIAN/
@@ -24,6 +24,8 @@ $(DEB): target/release-trixie/powpow .env.example Makefile $(shell find pkg -typ
 	chmod 640 _deb/etc/powpow.conf
 	cp pkg/powpow.service _deb/lib/systemd/system/powpow.service
 	chmod 644 _deb/lib/systemd/system/powpow.service
+	cp -R plan _deb/usr/share/powpow/plan
+	chmod -R u=rwX,go=rX _deb/usr/share/powpow/plan
 	dpkg-deb --build --root-owner-group _deb $(DEB)
 	rm -rf _deb
 	@echo "Built $(DEB)"
