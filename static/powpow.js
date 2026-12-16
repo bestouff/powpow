@@ -266,7 +266,7 @@ function initSeasonPasses(prefix) {
           if (printed) return printed;
           if (!a.dataset.purchasedAt) return b.dataset.purchasedAt ? 1 : 0;
           if (!b.dataset.purchasedAt) return -1;
-          return Number(b.dataset.purchasedAt) - Number(a.dataset.purchasedAt);
+          return Number(a.dataset.purchasedAt) - Number(b.dataset.purchasedAt);
         })
         .forEach(sortedRow => tbody.appendChild(sortedRow));
     } catch (error) {
