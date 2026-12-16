@@ -716,6 +716,10 @@ fn build_router(app_state: AppState) -> Router {
             "/static/trail-map.webp",
             get(routes::legal::serve_trail_map),
         )
+        .route(
+            "/static/trail-3d.js",
+            get(routes::legal::serve_trail_map_3d),
+        )
         .layer(axum::extract::DefaultBodyLimit::max(50 * 1024 * 1024))
         .layer(axum::middleware::from_fn_with_state(
             app_state.clone(),

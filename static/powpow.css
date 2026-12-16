@@ -2255,3 +2255,6 @@ details.sessions-box {
 .trail-map-illustrated { color: #fff; text-decoration: underline; text-underline-offset: 3px; }
 .btn-station-plan { background: #0a3b33; color: #fffaee !important; border: 2px solid #fffaee55; }
 .btn-station-plan:hover { background: #245448; }
+
+.trail-map-3d { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.trail-map-frame.is-3d .trail-map-bg { visibility: hidden; }

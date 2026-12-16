@@ -2866,3 +2866,21 @@ function scrollCalendarToToday() {
     link.addEventListener("focus", warm, { once: true });
   });
 })();
+
+// --- Block: Mini-plan 3D (chargé quand le plan approche de l'écran) ---
+(function () {
+  var frame = document.querySelector(".trail-map-frame[data-three]");
+  if (!frame || !("IntersectionObserver" in window)) return;
+  if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  var probe = document.createElement("canvas");
+  if (!(probe.getContext && probe.getContext("webgl"))) return;
+  var seen = new IntersectionObserver(function (entries) {
+    if (!entries.some(function (e) { return e.isIntersecting; })) return;
+    seen.disconnect();
+    var script = document.createElement("script");
+    script.src = frame.getAttribute("data-three");
+    script.async = true;
+    document.head.appendChild(script);
+  }, { rootMargin: "300px 0px" });
+  seen.observe(frame);
+})();

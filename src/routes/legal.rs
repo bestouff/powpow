@@ -38,6 +38,17 @@ pub async fn serve_trail_map() -> impl IntoResponse {
         .unwrap()
 }
 
+pub async fn serve_trail_map_3d() -> impl IntoResponse {
+    Response::builder()
+        .header(
+            header::CONTENT_TYPE,
+            "application/javascript; charset=utf-8",
+        )
+        .header(header::CACHE_CONTROL, "public, max-age=3600")
+        .body(Body::from(crate::trail_map::SCRIPT_3D))
+        .unwrap()
+}
+
 pub async fn serve_js() -> impl IntoResponse {
     Response::builder()
         .header(
