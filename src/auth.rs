@@ -42,7 +42,10 @@ fn public_path(path: &str, method: &axum::http::Method) -> bool {
         && (path.starts_with(crate::calendar_feed::FEED_PREFIX)
             || path == "/webcam"
             || path.starts_with("/webcam/")
-            || path == "/api/webcam/latest")
+            || path == "/api/webcam/latest"
+            || path == "/api/equipments"
+            || path == "/plan"
+            || path.starts_with("/plan/"))
     {
         return true;
     }
