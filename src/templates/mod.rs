@@ -23,6 +23,7 @@ pub use admin::{
     admin_page, audit_page, qualifications_page, restore_page, restore_result, validation_page,
 };
 pub use auth::{email_change_page, invalid_login_link, login_confirmation, login_page};
+pub(crate) use calendar::staffing_title;
 pub use calendar::{CalendarAccess, calendar, calendar_editor, render_upcoming_week_email};
 pub use cash::{cash_form, cash_list};
 pub use content::render_content_block;

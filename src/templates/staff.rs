@@ -1,6 +1,6 @@
 use super::{
     NavKind, TodoItem,
-    calendar::{needs_title, staffing_style},
+    calendar::{staffing_style, staffing_title},
     capitalize_words, format_phone_international, page,
 };
 use crate::models::{Pole, Qualification, Role, Session, Staff, StaffQualif};
@@ -332,6 +332,7 @@ pub fn person_detail(
     todos: &[TodoItem],
     payment_history: &[crate::models::PaymentHistoryEntry],
     person_calendar: &[crate::models::PersonCalendarEntry],
+    registered_staff: &std::collections::HashMap<uuid::Uuid, Vec<crate::models::PlannedStaff>>,
     person_qualifications: &[(crate::models::StaffQualif, String, Option<i16>)],
     all_qualifications: &[crate::models::Qualification],
     sessions: &[Session],
@@ -792,6 +793,7 @@ pub fn person_detail(
                                                         @let entry = person_calendar.iter().find(|entry| entry.need.pole == *pole_id && entry.need.day == *day);
                                                         @if let Some(entry) = entry {
                                                             @let need = &entry.need;
+                                                            @let registered = registered_staff.get(&need.id).map_or(&[][..], Vec::as_slice);
                                                             @let is_active = entry.first_half || entry.second_half;
                                                             @let is_sunday = day.weekday() == chrono::Weekday::Sun;
                                                             @let can_toggle = can_manage_profile || is_admin || chief_pole_ids.contains(pole_id);
@@ -802,7 +804,7 @@ pub fn person_detail(
                                                                         ("first", if need.nightly { "soir" } else { "matin" }, entry.first_half, entry.filled_first),
                                                                         ("second", if need.nightly { "nuit" } else { "après-midi" }, entry.second_half, entry.filled_second),
                                                                     ] {
-                                                                        div class={"pcal-shift " (staffing_style(need, filled).column)} data-half=(half) title=(needs_title(need)) {
+                                                                        div class={"pcal-shift " (staffing_style(need, filled).column)} data-half=(half) title=(staffing_title(need, Some(registered), half == "first")) {
                                                                             @if can_toggle {
                                                                                 label .pcal-check {
                                                                                     input .pcal-presence-cb type="checkbox"

@@ -3,7 +3,7 @@ use sqlx::{PgPool, Row};
 use std::collections::HashMap;
 use uuid::Uuid;
 
-use crate::models::{PlannedStaff, PoleDayPlanning};
+use crate::models::{Need, PlannedStaff, PoleDayPlanning};
 
 pub async fn has_activity(pool: &PgPool, day: NaiveDate) -> anyhow::Result<bool> {
     Ok(
@@ -61,10 +61,13 @@ pub async fn for_day(pool: &PgPool, day: NaiveDate) -> anyhow::Result<Vec<PoleDa
 }
 
 /// Load registered staff for all displayed needs in one query.
-pub async fn staff_for_needs(
-    pool: &PgPool,
+pub async fn staff_for_needs<'a>(
+    executor: impl sqlx::PgExecutor<'a>,
     need_ids: &[Uuid],
 ) -> anyhow::Result<HashMap<Uuid, Vec<PlannedStaff>>> {
+    if need_ids.is_empty() {
+        return Ok(HashMap::new());
+    }
     let rows = sqlx::query(
         "SELECT p.needs, s.id, s.first_name, s.last_name, p.first_half, p.second_half
          FROM presence p JOIN staff s ON s.id = p.staff
@@ -72,7 +75,7 @@ pub async fn staff_for_needs(
          ORDER BY s.last_name, s.first_name, s.id",
     )
     .bind(need_ids)
-    .fetch_all(pool)
+    .fetch_all(executor)
     .await?;
     let mut staff: HashMap<Uuid, Vec<PlannedStaff>> = HashMap::new();
     for row in rows {
@@ -105,6 +108,8 @@ pub enum Error {
 }
 
 pub struct PresenceUpdate {
+    pub need: Need,
+    pub registered_staff: Vec<PlannedStaff>,
     pub first_half: bool,
     pub second_half: bool,
     pub filled_first: i64,
@@ -154,16 +159,23 @@ pub async fn toggle(
         second = value;
     }
     super::upsert_presence(&mut *tx, need_id, staff, first, second).await?;
-    let (filled_first, filled_second) = sqlx::query_as::<_, (i64, i64)>(
-        "SELECT COUNT(*) FILTER (WHERE first_half), COUNT(*) FILTER (WHERE second_half)
-         FROM presence WHERE needs = $1",
-    )
-    .bind(need_id)
-    .fetch_one(&mut *tx)
-    .await
-    .map_err(anyhow::Error::from)?;
+    let registered_staff = staff_for_needs(&mut *tx, &[need_id])
+        .await?
+        .remove(&need_id)
+        .unwrap_or_default();
+    let (filled_first, filled_second) =
+        registered_staff
+            .iter()
+            .fold((0, 0), |(first, second), person| {
+                (
+                    first + i64::from(person.first_half),
+                    second + i64::from(person.second_half),
+                )
+            });
     tx.commit().await.map_err(anyhow::Error::from)?;
     Ok(PresenceUpdate {
+        need,
+        registered_staff,
         first_half: first,
         second_half: second,
         filled_first,

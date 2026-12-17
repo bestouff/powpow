@@ -42,10 +42,13 @@ test('personal planning uses server totals, prevents overlapping saves, and roll
   controls[0].checked = true;
   const saving = controls[0].change();
   assert(controls.every(control => control.disabled), 'both halves must wait for the pending save');
-  resolveSave(success({first_half: true, second_half: false, filled_first: 2, filled_second: 3}));
+  resolveSave(success({first_half: true, second_half: false, filled_first: 2, filled_second: 3,
+    first_title: 'Inscrits :\nAlice Member\nTest Member', second_title: 'Inscrits :\nAlice Member\nBasile Member\nChloé Member'}));
   await saving;
   assert.equal(count(0), 2, 'server total includes other volunteers');
   assert.equal(count(1), 3, 'the other half also refreshes');
+  assert.equal(shifts[0].title, 'Inscrits :\nAlice Member\nTest Member');
+  assert.equal(shifts[1].title, 'Inscrits :\nAlice Member\nBasile Member\nChloé Member');
   assert(shifts[0].classList.contains('cal-warning'));
   assert(shifts[1].classList.contains('cal-complete'));
   assert(cell.classList.contains('pcal-active'));
@@ -53,11 +56,14 @@ test('personal planning uses server totals, prevents overlapping saves, and roll
   assert.equal(requests[0].url, '/powpow/api/calendar/toggle');
   assert.deepEqual(requests[0].payload, {needs_id: 'need-id', staff_id: 'staff-id', half: 'first', value: true});
 
-  answer = success({first_half: false, second_half: false, filled_first: 1, filled_second: 4});
+  answer = success({first_half: false, second_half: false, filled_first: 1, filled_second: 4,
+    first_title: 'Inscrits :\nAlice Member', second_title: 'Inscrits :\nAlice Member\nBasile Member\nChloé Member\nDavid Member'});
   controls[0].checked = false;
   await controls[0].change();
   assert.equal(count(0), 1);
   assert.equal(count(1), 4, 'overstaffing must not be capped at the target');
+  assert.equal(shifts[0].title, 'Inscrits :\nAlice Member', 'unregistering also removes the volunteer from the tooltip');
+  const secondTitle = shifts[1].title;
   assert(shifts[0].classList.contains('cal-danger'));
   assert(!shifts[0].classList.contains('cal-warning'));
   assert(!cell.classList.contains('pcal-active'));
@@ -67,6 +73,7 @@ test('personal planning uses server totals, prevents overlapping saves, and roll
   await controls[1].change();
   assert.equal(controls[1].checked, false);
   assert.equal(count(1), 4, 'a rejected presence must not alter totals');
+  assert.equal(shifts[1].title, secondTitle, 'a rejected presence must not alter the tooltip');
   assert(controls.every(control => !control.disabled));
   assert.deepEqual(notifications, ['Erreur: Créneau déjà occupé']);
 

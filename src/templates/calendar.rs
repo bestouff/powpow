@@ -44,7 +44,11 @@ pub(super) fn needs_title(need: &Need) -> String {
     }
 }
 
-fn staffing_title(need: &Need, staff: Option<&[PlannedStaff]>, first_half: bool) -> String {
+pub(crate) fn staffing_title(
+    need: &Need,
+    staff: Option<&[PlannedStaff]>,
+    first_half: bool,
+) -> String {
     let mut title = needs_title(need);
     if let Some(staff) = staff {
         let names: Vec<_> = staff

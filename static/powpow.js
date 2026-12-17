@@ -1492,6 +1492,7 @@ function updatePersonalStaffing(cell, presence) {
   });
   cell.classList.toggle("pcal-active", presence.first_half || presence.second_half);
   cell.querySelectorAll(".pcal-shift").forEach(function (shift) {
+    shift.title = presence[shift.dataset.half + "_title"];
     var filled = presence["filled_" + shift.dataset.half];
     var complete = filled >= quantity;
     var sufficient = filled >= minimal;

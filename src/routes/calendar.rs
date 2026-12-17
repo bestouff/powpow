@@ -227,6 +227,8 @@ pub async fn toggle_presence_api(
                     "second_half": update.second_half,
                     "filled_first": update.filled_first,
                     "filled_second": update.filled_second,
+                    "first_title": templates::staffing_title(&update.need, Some(&update.registered_staff), true),
+                    "second_title": templates::staffing_title(&update.need, Some(&update.registered_staff), false),
                 })),
             )
         }

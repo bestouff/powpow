@@ -352,6 +352,19 @@ pub async fn view_person(
         Vec::new()
     };
 
+    let need_ids: Vec<_> = person_calendar.iter().map(|entry| entry.need.id).collect();
+    let registered_staff = match database::planning::staff_for_needs(&state.db, &need_ids).await {
+        Ok(staff) => staff,
+        Err(error) => {
+            error!("Error fetching personal planning registered staff: {error}");
+            return (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                html! { p { "Impossible de charger les présences." } },
+            )
+                .into_response();
+        }
+    };
+
     // Fetch connected sessions (visible to self and gods)
     let sessions = if is_self || is_viewer_god {
         database::list_sessions(&state.db, id)
@@ -376,6 +389,7 @@ pub async fn view_person(
         &todos,
         &payment_history,
         &person_calendar,
+        &registered_staff,
         &person_qualifications,
         &all_qualifications,
         &sessions,
