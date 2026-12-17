@@ -430,6 +430,7 @@ pub struct PersonCalendarEntry {
     pub pole_name: String,
     pub pole_slug: String,
     pub pole_icon: String,
+    pub opening_status: Option<OpeningDayStatus>,
     pub first_half: bool,
     pub second_half: bool,
     pub filled_first: i64,

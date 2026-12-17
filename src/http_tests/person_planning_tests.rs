@@ -32,6 +32,17 @@ async fn personal_planning_shows_half_day_coverage_and_refreshes_after_toggles(
         false,
     )
     .await?;
+    for (opening_day, status) in [
+        (need.day, models::OpeningDayStatus::Reserved),
+        (night.day, models::OpeningDayStatus::Validated),
+        (empty.day, models::OpeningDayStatus::Canceled),
+    ] {
+        sqlx::query("INSERT INTO opening_days (day, status) VALUES ($1, $2)")
+            .bind(opening_day)
+            .bind(status)
+            .execute(&state.db)
+            .await?;
+    }
     database::upsert_need(
         &state.db,
         pole,
@@ -54,14 +65,15 @@ async fn personal_planning_shows_half_day_coverage_and_refreshes_after_toggles(
     }
     let entries = database::get_person_calendar(&state.db, person.id).await?;
     assert_eq!(entries.len(), 4);
-    for (id, first, second) in [
-        (need.id, 2, 3),
-        (night.id, 3, 1),
-        (empty.id, 0, 0),
-        (optional.id, 0, 0),
+    for (id, first, second, opening_status) in [
+        (need.id, 2, 3, Some(models::OpeningDayStatus::Reserved)),
+        (night.id, 3, 1, Some(models::OpeningDayStatus::Validated)),
+        (empty.id, 0, 0, Some(models::OpeningDayStatus::Canceled)),
+        (optional.id, 0, 0, None),
     ] {
         let entry = entries.iter().find(|entry| entry.need.id == id).unwrap();
         assert_eq!((entry.filled_first, entry.filled_second), (first, second));
+        assert_eq!(entry.opening_status, opening_status);
         assert!(!entry.first_half && !entry.second_half);
     }
     let app = build_router(state.clone());
@@ -87,6 +99,22 @@ async fn personal_planning_shows_half_day_coverage_and_refreshes_after_toggles(
     assert!(body.contains("href=\"/powpow/calendar/personal-renfort\""));
     assert!(body.contains("<span>soir</span>"));
     assert!(body.contains("<span>nuit</span>"));
+    let opening_row = body
+        .split("class=\"cal-opening-row\"")
+        .nth(1)
+        .unwrap()
+        .split("</tr>")
+        .next()
+        .unwrap();
+    for label in [
+        "Ouverture",
+        "Prévu",
+        "Confirmé (Go)",
+        "Annulé (No-Go)",
+        "Aucune ouverture prévue",
+    ] {
+        assert!(opening_row.contains(label));
+    }
     for (filled, target, class) in [
         (2, 3, "warning-dark"),
         (3, 3, "success"),

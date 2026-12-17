@@ -758,6 +758,26 @@ pub fn person_detail(
                                                     }
                                                 }
                                             }
+                                            tr .cal-opening-row {
+                                                th .pcal-pole-col scope="row" { "Ouverture" }
+                                                @for day in &days {
+                                                    @let opening_status = person_calendar.iter()
+                                                        .find(|entry| entry.need.day == *day)
+                                                        .and_then(|entry| entry.opening_status);
+                                                    td .has-text-centered {
+                                                        @if let Some(status) = opening_status {
+                                                            @let (tag_class, label, title) = match status {
+                                                                crate::models::OpeningDayStatus::Reserved => ("is-info", "Prévu", "Ouverture prévue, en attente du Go / No-Go"),
+                                                                crate::models::OpeningDayStatus::Validated => ("is-success", "Confirmé (Go)", "Ouverture confirmée"),
+                                                                crate::models::OpeningDayStatus::Canceled => ("is-danger", "Annulé (No-Go)", "Journée d’ouverture annulée"),
+                                                            };
+                                                            span class={"tag " (tag_class)} title=(title) { (label) }
+                                                        } @else {
+                                                            span .has-text-grey-light title="Aucune ouverture prévue" { "\u{2014}" }
+                                                        }
+                                                    }
+                                                }
+                                            }
                                         }
                                         tbody {
                                             @for (pole_id, pole_name, pole_slug, pole_icon) in &pole_order {

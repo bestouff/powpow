@@ -1863,7 +1863,7 @@ pub async fn check_presence_conflict(
 }
 
 /// Get all upcoming needs (today or later) where a staff member has a role in the pôle,
-/// along with their presence and the total staffing for each half-day.
+/// along with the opening status, their presence, and the total staffing for each half-day.
 pub async fn get_person_calendar(
     pool: &PgPool,
     staff_id: uuid::Uuid,
@@ -1873,6 +1873,7 @@ pub async fn get_person_calendar(
         r"
         SELECT n.id, n.day, n.pole, n.quantity, n.minimal_quantity, n.nightly,
                a.name AS pole_name, a.slug AS pole_slug, a.icon AS pole_icon,
+               opening.status AS opening_status,
                COALESCE(p.first_half, false) AS first_half,
                COALESCE(p.second_half, false) AS second_half,
                COUNT(all_presence.staff) FILTER (WHERE all_presence.first_half) AS filled_first,
@@ -1880,10 +1881,11 @@ pub async fn get_person_calendar(
         FROM needs n
         JOIN poles a ON a.id = n.pole
         JOIN roles r ON r.staff = $1 AND r.pole = n.pole
+        LEFT JOIN opening_days opening ON opening.day = n.day
         LEFT JOIN presence p ON p.needs = n.id AND p.staff = $1
         LEFT JOIN presence all_presence ON all_presence.needs = n.id
         WHERE n.day >= $2
-        GROUP BY n.id, a.name, a.slug, a.icon, p.first_half, p.second_half
+        GROUP BY n.id, a.name, a.slug, a.icon, opening.status, p.first_half, p.second_half
         ORDER BY n.day, a.name
         ",
     )
