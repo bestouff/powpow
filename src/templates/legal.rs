@@ -10,7 +10,7 @@ pub fn legal_page(prefix: &str, title: &str, block: Option<&ContentBlock>) -> Ma
     let p = prefix;
     let body_html = block
         .filter(|b| !b.body.is_empty())
-        .map(ContentBlock::render_body);
+        .map(|block| block.render_body(prefix));
 
     let content = html! {
         section .section {

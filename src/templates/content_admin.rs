@@ -134,7 +134,7 @@ pub fn content_edit_page(
                 }
 
                 div .columns {
-                    div .column.is-8 {
+                    div .column {
                         form method="POST" enctype="multipart/form-data"
                              action=(format!("{p}/admin/contents/{}", block.slug)) {
                             // Title
@@ -149,13 +149,8 @@ pub fn content_edit_page(
 
                             // Body (markdown)
                             div .field {
-                                label .label { "Contenu (Markdown)" }
-                                div .control {
-                                    textarea .textarea name="body" rows="12"
-                                             placeholder="Contenu en Markdown..." {
-                                        (block.body)
-                                    }
-                                }
+                                label .label for="content-body" { "Contenu (Markdown)" }
+                                (super::markdown_editor::editor("content-body", "body", &block.body))
                             }
 
                             // Image
@@ -237,53 +232,6 @@ pub fn content_edit_page(
                         }
                     }
 
-                    // Markdown cheat sheet
-                    div .column.is-4 {
-                        div .box {
-                            h3 .title.is-5 {
-                                span .icon.mr-1 { i .fa-solid.fa-circle-info {} }
-                                "Aide Markdown"
-                            }
-                            div .content.is-small {
-                                table .table.is-narrow.is-fullwidth {
-                                    tbody {
-                                        tr {
-                                            td .is-family-monospace { "**gras**" }
-                                            td { strong { "gras" } }
-                                        }
-                                        tr {
-                                            td .is-family-monospace { "*italique*" }
-                                            td { em { "italique" } }
-                                        }
-                                        tr {
-                                            td .is-family-monospace { "[texte](url)" }
-                                            td { "lien cliquable" }
-                                        }
-                                        tr {
-                                            td .is-family-monospace { "# Titre" }
-                                            td { "titre niveau 1" }
-                                        }
-                                        tr {
-                                            td .is-family-monospace { "## Sous-titre" }
-                                            td { "titre niveau 2" }
-                                        }
-                                        tr {
-                                            td .is-family-monospace { "- élément" }
-                                            td { "liste à puces" }
-                                        }
-                                        tr {
-                                            td .is-family-monospace { "1. élément" }
-                                            td { "liste numérotée" }
-                                        }
-                                        tr {
-                                            td .is-family-monospace { "ligne vide" }
-                                            td { "nouveau paragraphe" }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
                 }
             }
         }

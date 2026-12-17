@@ -858,17 +858,8 @@ impl ContentBlock {
     /// dangerous tags (`<script>`, `<iframe>`, event-handler attributes, …)
     /// while keeping safe formatting elements.  All links open in a new tab.
     #[must_use]
-    pub fn render_body(&self) -> String {
-        use pulldown_cmark::{Options, Parser, html};
-        let parser = Parser::new_ext(&self.body, Options::all());
-        let mut html_output = String::new();
-        html::push_html(&mut html_output, parser);
-        ammonia::Builder::default()
-            .add_tag_attributes("a", &["target"])
-            .set_tag_attribute_value("a", "target", "_blank")
-            .link_rel(Some("noopener noreferrer"))
-            .clean(&html_output)
-            .to_string()
+    pub fn render_body(&self, prefix: &str) -> String {
+        crate::markdown::render(&self.body, prefix)
     }
 }
 

@@ -10,7 +10,7 @@ pub fn render_content_block(
     heading_level: &str,
     heading_class: &str,
 ) -> Markup {
-    let body_html = block.render_body();
+    let body_html = block.render_body(prefix);
 
     html! {
         @if !block.title.is_empty() {

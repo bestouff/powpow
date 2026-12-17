@@ -1,0 +1,212 @@
+.markdown-editor {
+  min-width: 0;
+}
+.markdown-editor [hidden] {
+  display: none !important;
+}
+.md-controls {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.35rem;
+  border: 1px solid var(--bulma-border);
+  border-bottom: 0;
+  border-radius: 6px 6px 0 0;
+  background: var(--bulma-scheme-main-bis);
+}
+.md-modes,
+.md-toolbar {
+  display: flex;
+  gap: 0.25rem;
+}
+.md-modes {
+  flex-shrink: 0;
+  padding-right: 0.35rem;
+  border-right: 1px solid var(--bulma-border);
+}
+.md-toolbar {
+  min-width: 0;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: thin;
+}
+.md-controls .button,
+.md-gallery [data-md-more] {
+  flex: 0 0 2.75rem;
+  width: 2.75rem;
+  height: 2.75rem;
+  padding: 0.5rem;
+}
+.md-source {
+  font-family: monospace;
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
+  min-height: 22rem;
+}
+.md-preview {
+  min-height: 22rem;
+  max-height: 65vh;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  padding: 1.25rem;
+  border: 1px solid var(--bulma-border);
+  border-radius: 0 0 6px 6px;
+  background: var(--bulma-scheme-main);
+}
+.md-preview img {
+  max-width: 100%;
+  height: auto;
+}
+.markdown-editor.is-dragging :is(.md-source, .md-preview) {
+  outline: 3px dashed var(--bulma-link);
+  outline-offset: -3px;
+}
+.markdown-editor[data-busy="true"] .md-source {
+  opacity: 0.7;
+}
+.md-status:empty,
+.md-gallery-status:empty {
+  display: none;
+}
+.md-help {
+  margin-top: 0.35rem;
+  font-size: 0.8rem;
+}
+.md-help summary {
+  cursor: pointer;
+  width: fit-content;
+}
+.md-gallery,
+.md-resize {
+  width: min(850px, calc(100vw - 2rem));
+  max-height: calc(100dvh - 2rem);
+  margin: auto;
+  padding: 1.25rem;
+  overflow: auto;
+  border: 1px solid var(--bulma-border);
+  border-radius: 10px;
+  color: var(--bulma-text);
+  background: var(--bulma-scheme-main);
+}
+.md-gallery::backdrop,
+.md-resize::backdrop {
+  background: rgb(0 0 0 / 55%);
+}
+.md-gallery-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 1rem;
+}
+.md-gallery-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(150px, 100%), 1fr));
+  gap: 0.75rem;
+}
+.md-gallery-photo {
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--bulma-border);
+  border-radius: 6px;
+  background: var(--bulma-scheme-main);
+  color: var(--bulma-text);
+  text-align: left;
+  cursor: pointer;
+}
+.md-gallery-photo:hover,
+.md-gallery-photo:focus-visible {
+  outline: 2px solid var(--bulma-link);
+  outline-offset: 2px;
+}
+.md-gallery-photo:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+.md-gallery-photo img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+}
+.md-gallery-photo span {
+  display: block;
+  padding: 0.5rem;
+  font-size: 0.8rem;
+  overflow-wrap: anywhere;
+}
+.md-resize {
+  width: min(620px, calc(100vw - 2rem));
+}
+.md-resize-original {
+  overflow-wrap: anywhere;
+}
+.md-resize-settings {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0.75rem 0;
+  font-size: 0.85rem;
+}
+.md-resize-settings label {
+  display: block;
+}
+.md-resize-settings input {
+  width: 100%;
+  min-height: 2rem;
+  accent-color: var(--bulma-link);
+}
+.md-resize-preview {
+  height: min(28dvh, 220px);
+  overflow: auto;
+  background: #fff;
+  border: 1px solid var(--bulma-border);
+}
+.md-resize-preview img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.md-resize-preview.is-actual-size img {
+  width: auto;
+  height: auto;
+  max-width: none;
+}
+.md-resize-result,
+.md-resize-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+}
+.md-resize-actions {
+  justify-content: flex-end;
+}
+.md-resize .button {
+  width: 2.75rem;
+  min-height: 2.75rem;
+}
+.md-resize-size {
+  font-weight: 700;
+}
+@media screen and (max-width: 768px) {
+  .markdown-editor .md-source,
+  .markdown-editor .md-preview {
+    height: 40dvh;
+    min-height: 12rem;
+  }
+  .md-preview {
+    padding: 0.75rem;
+  }
+  .md-gallery,
+  .md-resize {
+    width: calc(100vw - 1rem);
+    max-height: calc(100dvh - 1rem);
+    padding: 0.75rem;
+  }
+  .md-gallery-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.5rem;
+  }
+}

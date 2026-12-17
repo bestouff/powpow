@@ -9,10 +9,10 @@ use tracing::error;
 use crate::{AppState, auth::RequireAdmin, database, get_prefix, models::ContentMap, templates};
 
 /// Maximum CMS image upload size: 5 MB.
-const MAX_IMAGE_SIZE: usize = 5 * 1024 * 1024;
+pub(super) const MAX_IMAGE_SIZE: usize = 5 * 1024 * 1024;
 
 /// Allowed image MIME types for uploads.
-const ALLOWED_IMAGE_TYPES: &[&str] = &[
+pub(super) const ALLOWED_IMAGE_TYPES: &[&str] = &[
     "image/jpeg",
     "image/png",
     "image/gif",

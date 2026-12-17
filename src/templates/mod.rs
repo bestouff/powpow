@@ -8,6 +8,7 @@ mod home;
 mod legal;
 mod mailchimp;
 mod manual_import;
+mod markdown_editor;
 mod membership;
 mod photos;
 mod season_passes;

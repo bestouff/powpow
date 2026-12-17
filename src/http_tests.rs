@@ -6,6 +6,7 @@ use axum::{
 };
 use tower::ServiceExt;
 
+mod markdown_editor_tests;
 mod operations_tests;
 mod person_planning_tests;
 mod plan_tests;

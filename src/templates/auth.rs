@@ -169,7 +169,7 @@ pub fn login_page(
                                 @if !block.body.is_empty() {
                                     h3 .title.is-4.has-text-centered { (block.title) }
                                     div .content {
-                                        (PreEscaped(block.render_body()))
+                                        (PreEscaped(block.render_body(prefix)))
                                     }
                                 }
                             }

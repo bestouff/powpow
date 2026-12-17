@@ -11,6 +11,7 @@ pub mod home;
 pub mod legal;
 pub mod mailchimp;
 pub mod manual_import;
+pub mod markdown;
 pub mod membership;
 pub mod photos;
 pub mod plan;

@@ -91,7 +91,7 @@ pub fn index(
                             alt="Logo Station";
                     }
                     h1 .hero-title { (block.title) }
-                    @let body_html = block.render_body();
+                    @let body_html = block.render_body(p);
                     @if !body_html.is_empty() {
                         div .hero-subtitle { (PreEscaped(body_html)) }
                     }
@@ -154,7 +154,7 @@ pub fn index(
                         }
                         // Editable infos-station block (below status)
                         @let block = contents.get("infos-station");
-                        @let body_html = block.render_body();
+                        @let body_html = block.render_body(p);
                         @if !body_html.is_empty() {
                             div .content.has-text-white.mt-4 {
                                 (PreEscaped(body_html))
@@ -284,7 +284,7 @@ pub fn index(
                         @let block = contents.get("about-station");
                         h2 .section-heading.has-text-white { (block.title) }
                         div .content.has-text-white {
-                            (PreEscaped(block.render_body()))
+                            (PreEscaped(block.render_body(p)))
                         }
                         @if let Some(img_id) = block.image_id {
                             img src=(format!("{p}/content-images/{img_id}"))
@@ -305,7 +305,7 @@ pub fn index(
                             @let block = contents.get("about-association");
                             h3 .title.is-4.has-text-centered { (block.title) }
                             div .content {
-                                (PreEscaped(block.render_body()))
+                                (PreEscaped(block.render_body(p)))
                             }
                             @if let Some(img_id) = block.image_id {
                                 img src=(format!("{p}/content-images/{img_id}"))
@@ -393,7 +393,7 @@ pub fn index(
                             }
                         }
                         div .content.has-text-white {
-                            (PreEscaped(block.render_body()))
+                            (PreEscaped(block.render_body(p)))
                         }
                         @if let Some(ref url) = block.link_url {
                             @let label = block.link_label.as_deref().unwrap_or(url);
@@ -416,7 +416,7 @@ pub fn index(
                 div .columns.is-centered {
                     div .column.is-8 {
                         div .content.has-text-white {
-                            (PreEscaped(block.render_body()))
+                            (PreEscaped(block.render_body(p)))
                         }
                         @if let Some(img_id) = block.image_id {
                             div .has-text-centered.mb-4 {
@@ -447,7 +447,7 @@ pub fn index(
                     div .column.is-8 {
                         div .box {
                             div .content {
-                                (PreEscaped(block.render_body()))
+                                (PreEscaped(block.render_body(p)))
                             }
                             @if let Some(img_id) = block.image_id {
                                 img src=(format!("{p}/content-images/{img_id}"))
@@ -474,7 +474,7 @@ pub fn index(
                         @let block = contents.get("salle-hors-sac");
                         h2 .section-heading.has-text-white { (block.title) }
                         div .content.has-text-white {
-                            (PreEscaped(block.render_body()))
+                            (PreEscaped(block.render_body(p)))
                         }
                         @if let Some(img_id) = block.image_id {
                             img src=(format!("{p}/content-images/{img_id}"))
@@ -492,7 +492,7 @@ pub fn index(
                         @let block = contents.get("ski-renting");
                         h2 .section-heading.has-text-white { (block.title) }
                         div .content.has-text-white {
-                            (PreEscaped(block.render_body()))
+                            (PreEscaped(block.render_body(p)))
                         }
                         @if let Some(img_id) = block.image_id {
                             img src=(format!("{p}/content-images/{img_id}"))

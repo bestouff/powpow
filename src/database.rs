@@ -3089,6 +3089,24 @@ pub async fn update_content(
     Ok(())
 }
 
+/// Page through gallery metadata for the Markdown editor without loading images.
+pub async fn get_editor_photos(
+    pool: &PgPool,
+    offset: u32,
+    limit: i64,
+) -> Result<Vec<(uuid::Uuid, String, chrono::DateTime<chrono::Utc>, i32)>> {
+    Ok(sqlx::query_as(
+        "SELECT p.id, s.first_name || ' ' || s.last_name, p.created_at, octet_length(p.photo_data)
+         FROM photos p JOIN staff s ON s.id = p.photographer_id
+         WHERE p.mime_type IN ('image/jpeg', 'image/png', 'image/gif', 'image/webp', 'image/avif')
+         ORDER BY p.created_at DESC, p.id DESC LIMIT $1 OFFSET $2",
+    )
+    .bind(limit)
+    .bind(i64::from(offset))
+    .fetch_all(pool)
+    .await?)
+}
+
 /// Create a new CMS image, returning its UUID.
 pub async fn create_content_image(
     pool: &PgPool,

@@ -27,6 +27,7 @@ mod helloasso;
 mod http_tests;
 mod mailchimp;
 mod manual_import;
+mod markdown;
 mod meteo;
 mod models;
 mod news;
@@ -48,12 +49,18 @@ use mailchimp::MailchimpClient;
 pub(crate) const POWPOW_CSS: &str = concat!(
     include_str!("../static/powpow.css"),
     "\n",
-    include_str!("../static/tutorial.css")
+    include_str!("../static/tutorial.css"),
+    "\n",
+    include_str!("../static/markdown-editor.css")
 );
 pub(crate) const POWPOW_JS: &str = concat!(
     include_str!("../static/powpow.js"),
     "\n",
-    include_str!("../static/tutorial.js")
+    include_str!("../static/tutorial.js"),
+    "\n",
+    include_str!("../static/markdown-images.js"),
+    "\n",
+    include_str!("../static/markdown-editor.js")
 );
 
 /// Extract the URL prefix from `X-Forwarded-Prefix` header.
@@ -91,7 +98,7 @@ async fn security_headers(
             "default-src 'self'; \
              script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; \
              style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; \
-             img-src 'self' data:; \
+             img-src 'self' data: blob:; \
              font-src 'self' https://cdn.jsdelivr.net; \
              frame-ancestors 'none'; \
              base-uri 'self'; \
@@ -702,6 +709,21 @@ fn build_router(app_state: AppState) -> Router {
         )
         .route("/news-images/{id}", get(routes::content::serve_news_image))
         .route("/admin/contents", get(routes::content::content_list))
+        .route(
+            "/api/markdown/preview",
+            post(routes::markdown::preview)
+                .layer(axum::extract::DefaultBodyLimit::max(1024 * 1024)),
+        )
+        .route(
+            "/api/markdown/images",
+            post(routes::markdown::upload_image)
+                .layer(axum::extract::DefaultBodyLimit::max(2 * 1024 * 1024)),
+        )
+        .route("/api/markdown/gallery", get(routes::markdown::gallery))
+        .route(
+            "/api/markdown/gallery/{id}",
+            post(routes::markdown::import_photo),
+        )
         .route(
             "/admin/contents/{slug}",
             get(routes::content::content_edit).post(routes::content::content_save),
