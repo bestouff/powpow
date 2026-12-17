@@ -1481,6 +1481,32 @@ if (!response.ok) {
   }
 
   // Block 10: Calendar presence toggle (personal)
+  initPersonalCalendar(prefix);
+}
+
+function updatePersonalStaffing(cell, presence) {
+  var quantity = Number(cell.dataset.quantity);
+  var minimal = Number(cell.dataset.minimalQuantity);
+  cell.querySelectorAll(".pcal-presence-cb").forEach(function (cb) {
+    cb.checked = presence[cb.dataset.half + "_half"];
+  });
+  cell.classList.toggle("pcal-active", presence.first_half || presence.second_half);
+  cell.querySelectorAll(".pcal-shift").forEach(function (shift) {
+    var filled = presence["filled_" + shift.dataset.half];
+    var complete = filled >= quantity;
+    var sufficient = filled >= minimal;
+    shift.classList.toggle("cal-complete", complete);
+    shift.classList.toggle("cal-warning", sufficient && !complete);
+    shift.classList.toggle("cal-danger", !sufficient);
+    var count = shift.querySelector(".pcal-count");
+    count.querySelector(".cal-count-filled").textContent = filled;
+    count.classList.toggle("has-text-success", complete);
+    count.classList.toggle("has-text-warning-dark", sufficient && !complete);
+    count.classList.toggle("has-text-danger", !sufficient);
+  });
+}
+
+function initPersonalCalendar(prefix) {
   document.querySelectorAll(".pcal-presence-cb").forEach(function (cb) {
     cb.addEventListener("change", async function () {
       var needId = this.dataset.need;
@@ -1494,6 +1520,9 @@ if (!response.ok) {
         return;
       }
 
+      var cell = this.closest("td");
+      var controls = cell.querySelectorAll(".pcal-presence-cb");
+      controls.forEach(function (control) { control.disabled = true; });
       try {
         var response = await fetch(prefix + "/api/calendar/toggle", {
           method: "POST",
@@ -1513,17 +1542,13 @@ if (!response.ok) {
           throw new Error(body.error || "Erreur serveur");
         }
 
-        var cell = this.closest("td");
-        var anyChecked = Array.from(
-          cell.querySelectorAll(".pcal-presence-cb"),
-        ).some(function (c) {
-          return c.checked;
-        });
-        cell.classList.toggle("pcal-active", anyChecked);
+        updatePersonalStaffing(cell, await response.json());
       } catch (error) {
         console.error("Error:", error);
         showNotification("Erreur: " + error.message, "danger");
         this.checked = !value;
+      } finally {
+        controls.forEach(function (control) { control.disabled = false; });
       }
     });
   });

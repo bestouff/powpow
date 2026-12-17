@@ -1863,24 +1863,27 @@ pub async fn check_presence_conflict(
 }
 
 /// Get all upcoming needs (today or later) where a staff member has a role in the pôle,
-/// along with their presence status. Used for the "Mon Calendrier" widget.
-/// Returns tuples of (`Need`, `pole_name`, `pole_slug`, `pole_icon`, `first_half`, `second_half`).
+/// along with their presence and the total staffing for each half-day.
 pub async fn get_person_calendar(
     pool: &PgPool,
     staff_id: uuid::Uuid,
-) -> Result<Vec<(Need, String, String, String, bool, bool)>> {
+) -> Result<Vec<models::PersonCalendarEntry>> {
     let today = chrono::Utc::now().date_naive();
-    let rows = sqlx::query(
+    let rows = sqlx::query_as::<_, models::PersonCalendarEntry>(
         r"
         SELECT n.id, n.day, n.pole, n.quantity, n.minimal_quantity, n.nightly,
                a.name AS pole_name, a.slug AS pole_slug, a.icon AS pole_icon,
                COALESCE(p.first_half, false) AS first_half,
-               COALESCE(p.second_half, false) AS second_half
+               COALESCE(p.second_half, false) AS second_half,
+               COUNT(all_presence.staff) FILTER (WHERE all_presence.first_half) AS filled_first,
+               COUNT(all_presence.staff) FILTER (WHERE all_presence.second_half) AS filled_second
         FROM needs n
         JOIN poles a ON a.id = n.pole
         JOIN roles r ON r.staff = $1 AND r.pole = n.pole
         LEFT JOIN presence p ON p.needs = n.id AND p.staff = $1
+        LEFT JOIN presence all_presence ON all_presence.needs = n.id
         WHERE n.day >= $2
+        GROUP BY n.id, a.name, a.slug, a.icon, p.first_half, p.second_half
         ORDER BY n.day, a.name
         ",
     )
@@ -1889,32 +1892,7 @@ pub async fn get_person_calendar(
     .fetch_all(pool)
     .await?;
 
-    let mut result = Vec::new();
-    for row in rows {
-        let need = Need {
-            id: row.try_get("id")?,
-            day: row.try_get("day")?,
-            pole: row.try_get("pole")?,
-            quantity: row.try_get("quantity")?,
-            minimal_quantity: row.try_get("minimal_quantity")?,
-            nightly: row.try_get("nightly")?,
-        };
-        let pole_name: String = row.try_get("pole_name")?;
-        let pole_slug: String = row.try_get("pole_slug")?;
-        let pole_icon: String = row.try_get("pole_icon")?;
-        let first_half: bool = row.try_get("first_half")?;
-        let second_half: bool = row.try_get("second_half")?;
-        result.push((
-            need,
-            pole_name,
-            pole_slug,
-            pole_icon,
-            first_half,
-            second_half,
-        ));
-    }
-
-    Ok(result)
+    Ok(rows)
 }
 
 /// Update admin flags for a staff member

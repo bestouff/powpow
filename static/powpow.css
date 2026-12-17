@@ -1529,8 +1529,7 @@
   background: var(--bulma-link-light) !important;
 }
 .pcal-cell.pcal-active {
-  background: var(--bulma-success) !important;
-  color: var(--bulma-success-invert);
+  box-shadow: inset 0 0 0 2px var(--bulma-link);
 }
 .pcal-day-col {
   min-width: 70px;
@@ -1557,6 +1556,27 @@
 }
 .pcal-cell {
   white-space: nowrap;
+}
+.pcal-shifts {
+  display: flex;
+  gap: 0.3rem;
+}
+.pcal-shift {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.2rem;
+  padding: 0.3rem;
+  border-radius: 4px;
+}
+.pcal-count {
+  font-weight: 700;
+  font-size: 0.85rem;
+}
+.pcal-minimum {
+  margin-top: 0.3rem;
+  font-size: 0.7rem;
 }
 
 /* === Calendar view (from calendar()) === */

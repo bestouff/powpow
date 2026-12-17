@@ -195,7 +195,7 @@ pub async fn toggle_presence_api(
     )
     .await
     {
-        Ok((first_half, second_half)) => {
+        Ok(update) => {
             let target_name = if payload.staff_id == me.id {
                 format!("{} {}", me.first_name, me.last_name)
             } else {
@@ -221,9 +221,13 @@ pub async fn toggle_presence_api(
             .await;
             (
                 StatusCode::OK,
-                Json(
-                    serde_json::json!({"success": true, "first_half": first_half, "second_half": second_half}),
-                ),
+                Json(serde_json::json!({
+                    "success": true,
+                    "first_half": update.first_half,
+                    "second_half": update.second_half,
+                    "filled_first": update.filled_first,
+                    "filled_second": update.filled_second,
+                })),
             )
         }
         Err(e) => {

@@ -104,6 +104,13 @@ pub enum Error {
     Database(#[from] anyhow::Error),
 }
 
+pub struct PresenceUpdate {
+    pub first_half: bool,
+    pub second_half: bool,
+    pub filled_first: i64,
+    pub filled_second: i64,
+}
+
 /// Serialize a member's read/check/write cycle across all pôles. A lock on
 /// an existing staff row also works when no presence rows exist yet.
 pub async fn toggle(
@@ -112,7 +119,7 @@ pub async fn toggle(
     need_id: Uuid,
     half: &str,
     value: bool,
-) -> Result<(bool, bool), Error> {
+) -> Result<PresenceUpdate, Error> {
     if !matches!(half, "first" | "second") {
         return Err(Error::InvalidHalf);
     }
@@ -147,6 +154,19 @@ pub async fn toggle(
         second = value;
     }
     super::upsert_presence(&mut *tx, need_id, staff, first, second).await?;
+    let (filled_first, filled_second) = sqlx::query_as::<_, (i64, i64)>(
+        "SELECT COUNT(*) FILTER (WHERE first_half), COUNT(*) FILTER (WHERE second_half)
+         FROM presence WHERE needs = $1",
+    )
+    .bind(need_id)
+    .fetch_one(&mut *tx)
+    .await
+    .map_err(anyhow::Error::from)?;
     tx.commit().await.map_err(anyhow::Error::from)?;
-    Ok((first, second))
+    Ok(PresenceUpdate {
+        first_half: first,
+        second_half: second,
+        filled_first,
+        filled_second,
+    })
 }

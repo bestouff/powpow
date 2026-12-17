@@ -1,4 +1,8 @@
-use super::{NavKind, TodoItem, capitalize_words, format_phone_international, page};
+use super::{
+    NavKind, TodoItem,
+    calendar::{needs_title, staffing_style},
+    capitalize_words, format_phone_international, page,
+};
 use crate::models::{Pole, Qualification, Role, Session, Staff, StaffQualif};
 use chrono::Datelike;
 use maud::{Markup, PreEscaped, html};
@@ -327,7 +331,7 @@ pub fn person_detail(
     show_contact: bool,
     todos: &[TodoItem],
     payment_history: &[crate::models::PaymentHistoryEntry],
-    person_calendar: &[(crate::models::Need, String, String, String, bool, bool)],
+    person_calendar: &[crate::models::PersonCalendarEntry],
     person_qualifications: &[(crate::models::StaffQualif, String, Option<i16>)],
     all_qualifications: &[crate::models::Qualification],
     sessions: &[Session],
@@ -374,17 +378,23 @@ pub fn person_detail(
     }
 
     // Build calendar data structures
-    let mut days: Vec<chrono::NaiveDate> = person_calendar
-        .iter()
-        .map(|(n, _, _, _, _, _)| n.day)
-        .collect();
+    let mut days: Vec<chrono::NaiveDate> =
+        person_calendar.iter().map(|entry| entry.need.day).collect();
     days.sort();
     days.dedup();
 
     let mut pole_order: Vec<(uuid::Uuid, String, String, String)> = Vec::new();
-    for (need, name, slug, icon, _, _) in person_calendar {
-        if !pole_order.iter().any(|(id, _, _, _)| *id == need.pole) {
-            pole_order.push((need.pole, name.clone(), slug.clone(), icon.clone()));
+    for entry in person_calendar {
+        if !pole_order
+            .iter()
+            .any(|(id, _, _, _)| *id == entry.need.pole)
+        {
+            pole_order.push((
+                entry.need.pole,
+                entry.pole_name.clone(),
+                entry.pole_slug.clone(),
+                entry.pole_icon.clone(),
+            ));
         }
     }
 
@@ -707,7 +717,23 @@ pub fn person_detail(
                                         "Aucun créneau disponible pour le moment. Choisissez vos pôles ; leurs demi-journées apparaîtront ici une fois les plannings publiés."
                                     }
                                 } @else {
-                                  div .pcal-scroll tabindex="0" role="region" aria-label="Plannings personnels" {
+                                  div .content.is-small.mb-3 #person-calendar-help {
+                                      p {
+                                          "Chaque créneau affiche les " strong { "bénévoles inscrits / le besoin confortable" }
+                                          " du pôle : 2/3 signifie 2 inscrits pour un objectif de 3. Le minimum nécessaire est indiqué sous les compteurs."
+                                      }
+                                      p {
+                                          span .tag.is-danger.is-light { "Rouge : minimum non atteint" } " "
+                                          span .tag.is-warning.is-light { "Orange : minimum atteint, renfort souhaité" } " "
+                                          span .tag.is-success.is-light { "Vert : besoin confortable atteint" }
+                                      }
+                                      p {
+                                          @if is_self { "Les cases cochées indiquent votre présence, incluse dans les compteurs." }
+                                          @else { "Les cases cochées indiquent la présence de ce bénévole, incluse dans les compteurs." }
+                                          " Un tiret signifie qu’aucun créneau n’est prévu pour ce pôle ce jour-là."
+                                      }
+                                  }
+                                  div .pcal-scroll tabindex="0" role="region" aria-label="Plannings personnels" aria-describedby="person-calendar-help" {
                                     table .pcal-table.table.is-bordered.is-narrow.is-hoverable {
                                         thead {
                                             tr {
@@ -743,49 +769,44 @@ pub fn person_detail(
                                                         }
                                                     }
                                                     @for day in &days {
-                                                        @let entry = person_calendar.iter().find(|(n, _, _, _, _, _)| n.pole == *pole_id && n.day == *day);
-                                                        @if let Some((need, _, _, _, first_half, second_half)) = entry {
-                                                            @let (first_label, second_label) = if need.nightly { ("soir", "nuit") } else { ("matin", "a-m") };
-                                                            @let is_active = *first_half || *second_half;
+                                                        @let entry = person_calendar.iter().find(|entry| entry.need.pole == *pole_id && entry.need.day == *day);
+                                                        @if let Some(entry) = entry {
+                                                            @let need = &entry.need;
+                                                            @let is_active = entry.first_half || entry.second_half;
                                                             @let is_sunday = day.weekday() == chrono::Weekday::Sun;
-                                                            @let first_title = if need.nightly { "Soirée" } else { "Matin" };
-                                                            @let second_title = if need.nightly { "Nuit" } else { "Après-midi" };
-                                                            td .pcal-cell.has-text-centered.pcal-active[is_active].pcal-sunday[is_sunday] {
-                                                                @if can_manage_profile || is_admin || chief_pole_ids.contains(pole_id) {
-                                                                    label .pcal-check title=(first_title) {
-                                                                        input .pcal-presence-cb type="checkbox"
-                                                                            data-need=(need.id)
-                                                                            data-staff=(staff.id)
-                                                                            data-half="first"
-                                                                            checked[*first_half];
-                                                                        span { (first_label) }
-                                                                    }
-                                                                    label .pcal-check title=(second_title) {
-                                                                        input .pcal-presence-cb type="checkbox"
-                                                                            data-need=(need.id)
-                                                                            data-staff=(staff.id)
-                                                                            data-half="second"
-                                                                            checked[*second_half];
-                                                                        span { (second_label) }
-                                                                    }
-                                                                } @else {
-                                                                    span .pcal-check title=(first_title) {
-                                                                        @if *first_half {
-                                                                            span .icon.has-text-success { i .fa-solid.fa-check {} }
-                                                                        } @else {
-                                                                            span .icon.has-text-grey-lighter { i .fa-solid.fa-xmark {} }
+                                                            @let can_toggle = can_manage_profile || is_admin || chief_pole_ids.contains(pole_id);
+                                                            td .pcal-cell.has-text-centered.pcal-active[is_active].pcal-sunday[is_sunday]
+                                                                data-quantity=(need.quantity) data-minimal-quantity=(need.minimal_quantity) {
+                                                                div .pcal-shifts {
+                                                                    @for (half, label, present, filled) in [
+                                                                        ("first", if need.nightly { "soir" } else { "matin" }, entry.first_half, entry.filled_first),
+                                                                        ("second", if need.nightly { "nuit" } else { "après-midi" }, entry.second_half, entry.filled_second),
+                                                                    ] {
+                                                                        div class={"pcal-shift " (staffing_style(need, filled).column)} data-half=(half) title=(needs_title(need)) {
+                                                                            @if can_toggle {
+                                                                                label .pcal-check {
+                                                                                    input .pcal-presence-cb type="checkbox"
+                                                                                        data-need=(need.id) data-staff=(staff.id) data-half=(half) checked[present];
+                                                                                    span { (label) }
+                                                                                }
+                                                                            } @else {
+                                                                                span .pcal-check {
+                                                                                    @if present {
+                                                                                        span .icon.has-text-success { i .fa-solid.fa-check {} }
+                                                                                    } @else {
+                                                                                        span .icon.has-text-grey-lighter { i .fa-solid.fa-xmark {} }
+                                                                                    }
+                                                                                    " " span { (label) }
+                                                                                }
+                                                                            }
+                                                                            span class={"pcal-count " (staffing_style(need, filled).text)} aria-live="polite" {
+                                                                                span .cal-count-filled { (filled) }
+                                                                                span .cal-count-target { "/" (need.quantity) }
+                                                                            }
                                                                         }
-                                                                        " " span { (first_label) }
-                                                                    }
-                                                                    span .pcal-check title=(second_title) {
-                                                                        @if *second_half {
-                                                                            span .icon.has-text-success { i .fa-solid.fa-check {} }
-                                                                        } @else {
-                                                                            span .icon.has-text-grey-lighter { i .fa-solid.fa-xmark {} }
-                                                                        }
-                                                                        " " span { (second_label) }
                                                                     }
                                                                 }
+                                                                div .pcal-minimum { "Minimum : " (need.minimal_quantity) " / créneau" }
                                                             }
                                                         } @else {
                                                             @let is_sunday = day.weekday() == chrono::Weekday::Sun;

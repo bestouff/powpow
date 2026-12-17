@@ -7,6 +7,7 @@ use axum::{
 use tower::ServiceExt;
 
 mod operations_tests;
+mod person_planning_tests;
 mod plan_tests;
 mod season_pass_tests;
 mod staff_search_tests;

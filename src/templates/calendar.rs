@@ -5,13 +5,13 @@ use maud::{Markup, PreEscaped, html};
 use std::collections::HashMap;
 use std::fmt::Write as _;
 
-struct StaffingStyle {
+pub(super) struct StaffingStyle {
     cell: &'static str,
-    column: &'static str,
-    text: &'static str,
+    pub column: &'static str,
+    pub text: &'static str,
 }
 
-fn staffing_style(need: &Need, filled: i64) -> StaffingStyle {
+pub(super) fn staffing_style(need: &Need, filled: i64) -> StaffingStyle {
     if filled >= i64::from(need.quantity) {
         StaffingStyle {
             cell: "cell-ok",
@@ -33,7 +33,7 @@ fn staffing_style(need: &Need, filled: i64) -> StaffingStyle {
     }
 }
 
-fn needs_title(need: &Need) -> String {
+pub(super) fn needs_title(need: &Need) -> String {
     if need.minimal_quantity == need.quantity {
         format!("Besoin : {}", need.quantity)
     } else {
