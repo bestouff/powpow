@@ -29,28 +29,12 @@ pub async fn request(state: &AppState, staff: &Staff, email: &str) -> anyhow::Re
         .public_base_url
         .join(&format!("email-change?token={token}"))?;
     let name = format!("{} {}", staff.first_name, staff.last_name);
-    let body = maud::html! {
-        p { "Bonjour " (name) "," }
-        p { "Vous avez demandé à remplacer votre adresse email par " strong { (email) } "." }
-        p { a href=(url.as_str()) { "Confirmer mon adresse email" } }
-        p { "Sur la page suivante, cliquez sur « Confirmer mon adresse email »." }
-        p { "Ce lien est valable 24 heures et ne peut être utilisé qu'une fois. Votre adresse actuelle reste active jusqu'à la confirmation." }
-        p { "Si vous n'avez pas demandé cette modification, ignorez cet email." }
-        (maud::PreEscaped(crate::email_signature(&state.config.entity_name)))
-    }.into_string();
+    let values = crate::mails::Values::new(state, &name)
+        .recipient(&staff.first_name, &staff.last_name)
+        .with("confirmation_url", url.to_string())
+        .with("new_email", email);
     database::email_change::create(&state.db, &change).await?;
-    if let Err(e) = crate::personal_email::send(
-        state,
-        email,
-        &name,
-        &format!(
-            "{} — Confirmer votre adresse email",
-            state.config.entity_name
-        ),
-        body,
-    )
-    .await
-    {
+    if let Err(e) = crate::mails::send(state, "email_change", email, &name, &values).await {
         database::email_change::cancel(&state.db, change.token).await?;
         return Err(e);
     }

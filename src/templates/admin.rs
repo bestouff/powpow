@@ -432,6 +432,10 @@ pub fn admin_page(
                                     span .icon { i .fa-solid.fa-pen-to-square {} }
                                     span { "Gérer le contenu des sections" }
                                 }
+                                a .button.is-light href={(p) "/mails"} {
+                                    span .icon { i .fa-solid.fa-envelope {} }
+                                    span { "Modèles d’emails" }
+                                }
                                 a .button.is-link.is-light href={(p) "/qualifications"} {
                                     span .icon { i .fa-solid.fa-certificate {} }
                                     span { "Qualifications" }

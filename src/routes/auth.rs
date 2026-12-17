@@ -326,22 +326,15 @@ pub async fn api_send_login_email(
         .expect("UUIDs form a valid relative URL")
         .to_string();
 
-    let html = maud::html! {
-        p { "Bonjour " (staff.first_name) "," }
-        p { "Cliquez sur le lien ci-dessous pour vous connecter à PowPow :" }
-        p { a href=(&login_url) { "Se connecter" } }
-        p { "Ou copiez ce lien : " (&login_url) }
-        p { "Sur la page suivante, cliquez sur « Se connecter » pour confirmer votre connexion." }
-        p { em { "Ce lien est à usage unique et valable 24 heures." } }
-        (maud::PreEscaped(crate::email_signature(&state.config.entity_name)))
-    }
-    .into_string();
-    match crate::personal_email::send(
+    let values = crate::mails::Values::new(&state, &staff.first_name)
+        .recipient(&staff.first_name, &staff.last_name)
+        .with("login_url", login_url);
+    match crate::mails::send(
         &state,
+        "login",
         &staff.email,
         &format!("{} {}", staff.first_name, staff.last_name),
-        &format!("{} — Connexion PowPow", state.config.entity_name),
-        html,
+        &values,
     )
     .await
     {

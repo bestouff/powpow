@@ -13,8 +13,7 @@ use tracing::error;
 use crate::{
     AppState,
     auth::{RequireAdmin, RequireChief, RequireGod, RequireOperations, RequireStaff},
-    check_automation_token, database, get_prefix, resolve_staff_if_god, send_notification_email,
-    templates,
+    check_automation_token, database, get_prefix, mails, resolve_staff_if_god, templates,
 };
 
 pub async fn admin_page_handler(
@@ -126,78 +125,25 @@ pub async fn api_update_admin_flags(
                 let old_god = old_staff.is_god;
                 let new_staff = staff.clone();
                 tokio::spawn(async move {
-                    let entity = &state_clone.config.entity_name;
-                    // Admin flag changed
-                    if !old_admin && new_staff.is_admin {
-                        let subject =
-                            format!("{entity} — Vous avez maintenant les droits administrateur");
-                        let html_body = format!(
-                            r"<p>Bonjour {},</p>
-<p>Vous avez maintenant les <strong>droits administrateur</strong> sur PowPow.</p>
-<p>Vous pouvez gérer les adhésions, le staff et les paiements espèces.</p>
-{}",
-                            new_staff.first_name,
-                            crate::email_signature(entity),
-                        );
-                        send_notification_email(
-                            &state_clone,
-                            std::slice::from_ref(&new_staff.email),
-                            &subject,
-                            &html_body,
-                        )
-                        .await;
-                    } else if old_admin && !new_staff.is_admin {
-                        let subject =
-                            format!("{entity} — Vos droits administrateur ont été retirés");
-                        let html_body = format!(
-                            r"<p>Bonjour {},</p>
-<p>Vos <strong>droits administrateur</strong> sur PowPow ont été retirés.</p>
-{}",
-                            new_staff.first_name,
-                            crate::email_signature(entity),
-                        );
-                        send_notification_email(
-                            &state_clone,
-                            std::slice::from_ref(&new_staff.email),
-                            &subject,
-                            &html_body,
-                        )
-                        .await;
-                    }
-
-                    // God flag changed
-                    if !old_god && new_staff.is_god {
-                        let subject = format!("{entity} — Vous avez maintenant les droits God");
-                        let html_body = format!(
-                            r"<p>Bonjour {},</p>
-<p>Vous avez maintenant les <strong>droits God</strong> sur PowPow.</p>
-{}",
-                            new_staff.first_name,
-                            crate::email_signature(entity),
-                        );
-                        send_notification_email(
-                            &state_clone,
-                            std::slice::from_ref(&new_staff.email),
-                            &subject,
-                            &html_body,
-                        )
-                        .await;
-                    } else if old_god && !new_staff.is_god {
-                        let subject = format!("{entity} — Vos droits God ont été retirés");
-                        let html_body = format!(
-                            r"<p>Bonjour {},</p>
-<p>Vos <strong>droits God</strong> sur PowPow ont été retirés.</p>
-{}",
-                            new_staff.first_name,
-                            crate::email_signature(entity),
-                        );
-                        send_notification_email(
-                            &state_clone,
-                            std::slice::from_ref(&new_staff.email),
-                            &subject,
-                            &html_body,
-                        )
-                        .await;
+                    let values = mails::Values::new(&state_clone, &new_staff.first_name);
+                    for (old, new, granted, removed) in [
+                        (
+                            old_admin,
+                            new_staff.is_admin,
+                            "admin_granted",
+                            "admin_removed",
+                        ),
+                        (old_god, new_staff.is_god, "god_granted", "god_removed"),
+                    ] {
+                        if old != new {
+                            mails::notify_person(
+                                &state_clone,
+                                if new { granted } else { removed },
+                                &new_staff,
+                                &values,
+                            )
+                            .await;
+                        }
                     }
                 });
             }

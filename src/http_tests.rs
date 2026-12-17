@@ -6,6 +6,8 @@ use axum::{
 };
 use tower::ServiceExt;
 
+mod mail_resends_tests;
+mod mails_tests;
 mod markdown_editor_tests;
 mod operations_tests;
 mod person_planning_tests;

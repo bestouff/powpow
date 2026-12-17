@@ -10,7 +10,7 @@ use axum_extra::extract::cookie::{Key, SignedCookieJar};
 use chrono::Datelike;
 use sqlx::PgPool;
 use std::collections::HashMap;
-use tracing::{error, info, warn};
+use tracing::{info, warn};
 
 mod auth;
 mod auto_import;
@@ -26,6 +26,7 @@ mod helloasso;
 #[cfg(test)]
 mod http_tests;
 mod mailchimp;
+mod mails;
 mod manual_import;
 mod markdown;
 mod meteo;
@@ -215,49 +216,6 @@ pub(crate) async fn resolve_staff_if_god(
         .await
         .ok()??;
     if staff.is_god { Some(staff) } else { None }
-}
-
-/// Standard HTML signature block for outgoing emails.
-pub(crate) fn email_signature(entity: &str) -> String {
-    maud::html! { p { em { "— PowPow v" (env!("CARGO_PKG_VERSION")) " pour " (entity)
-    " — le gestionnaire de station qui ne dort jamais" } } }
-    .into_string()
-}
-
-pub(crate) async fn send_notification_email(
-    state: &AppState,
-    to_addresses: &[String],
-    subject: &str,
-    html_body: &str,
-) {
-    if to_addresses.is_empty() {
-        return;
-    }
-
-    let recipients = match database::get_notification_recipients(&state.db, to_addresses).await {
-        Ok(recipients) => recipients,
-        Err(e) => {
-            warn!("Cannot resolve notification recipient names: {}", e);
-            email_recipients::group_recipients(
-                to_addresses.iter().map(|email| (email.as_str(), "", "")),
-            )
-        }
-    };
-    for recipient in recipients {
-        let to_addr = &recipient.email;
-        let recipient_name = recipient.name();
-        let html_body = if recipient_name.is_empty() {
-            html_body.to_string()
-        } else {
-            let greeting = maud::html! { p { "Bonjour " (recipient_name) "," } }.into_string();
-            html_body.replacen("<p>Bonjour,</p>", &greeting, 1)
-        };
-        if let Err(e) =
-            personal_email::send(state, to_addr, &recipient_name, subject, html_body).await
-        {
-            error!("Notification delivery failed for {to_addr}: {e}");
-        }
-    }
 }
 
 #[tokio::main]
@@ -463,6 +421,8 @@ async fn main() -> anyhow::Result<()> {
     if let Some(fetcher) = direct_webcam {
         tokio::spawn(fetcher.poll(app_state.webcam.clone()));
     }
+    tokio::spawn(mails::membership::run(app_state.clone()));
+    tokio::spawn(mails::resend::run(app_state.clone()));
     // Build router
     let app = build_router(app_state);
     tokio::spawn(routes::background::weekly_morning_email_loop(
@@ -709,6 +669,12 @@ fn build_router(app_state: AppState) -> Router {
         )
         .route("/news-images/{id}", get(routes::content::serve_news_image))
         .route("/admin/contents", get(routes::content::content_list))
+        .route("/mails", get(routes::mails::list))
+        .route(
+            "/mails/{hook}",
+            get(routes::mails::edit).post(routes::mails::save),
+        )
+        .route("/api/mails/{hook}/preview", post(routes::mails::preview))
         .route(
             "/api/markdown/preview",
             post(routes::markdown::preview)

@@ -25,6 +25,7 @@ class Element extends EventTarget {
     };
   }
   focus() {}
+  closest() { return null; }
   setAttribute(name, value) { this.attributes[name] = value; }
   removeAttribute(name) { delete this.attributes[name]; }
   append(...children) { this.children.push(...children); }
@@ -135,6 +136,22 @@ test('a late preview response cannot replace a newer preview', async () => {
   assert.equal(elements['.md-preview'].innerHTML, '<p>Deuxième texte</p>');
   assert.equal(elements['.md-preview'].attributes['aria-busy'], 'false');
   assert.equal(source.value, 'Deuxième texte');
+});
+
+test('email preview submits the unsaved subject and body and displays the rendered subject', async () => {
+  const requests = [];
+  const { root, source, modes, elements } = editor(async (url, options) => {
+    requests.push({url, body: JSON.parse(options.body)});
+    return response({subject: 'Bonjour Camille', html: '<p>Bienvenue Camille</p>'});
+  });
+  const subjectPreview = new Element();
+  root.closest = () => ({dataset: {mailHook: 'membership_paid'}, elements: {subject: {value: 'Bonjour {{name}}'}}, querySelector: () => subjectPreview});
+  source.value = 'Bienvenue {{name}}';
+  modes[1].dispatchEvent(new Event('click'));
+  await flush();
+  assert.deepEqual(requests, [{url: '/powpow/api/mails/membership_paid/preview', body: {subject: 'Bonjour {{name}}', body: 'Bienvenue {{name}}'}}]);
+  assert.equal(subjectPreview.textContent, 'Objet de l’aperçu : Bonjour Camille');
+  assert.equal(elements['.md-preview'].innerHTML, '<p>Bienvenue Camille</p>');
 });
 
 const LIMIT = 1024 * 1024;

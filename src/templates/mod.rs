@@ -7,6 +7,7 @@ mod content_admin;
 mod home;
 mod legal;
 mod mailchimp;
+pub mod mails;
 mod manual_import;
 mod markdown_editor;
 mod membership;

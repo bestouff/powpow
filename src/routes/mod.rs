@@ -10,6 +10,7 @@ pub mod email_change;
 pub mod home;
 pub mod legal;
 pub mod mailchimp;
+pub mod mails;
 pub mod manual_import;
 pub mod markdown;
 pub mod membership;

@@ -85,15 +85,20 @@ function initMarkdownEditor(root, prefix) {
     const request = new AbortController();
     previewRequest = request;
     try {
-      const data = await markdownRequest(prefix + "/api/markdown/preview", {
+      const mailForm = root.closest("form[data-mail-hook]");
+      const endpoint = mailForm ? "/api/mails/" + encodeURIComponent(mailForm.dataset.mailHook) + "/preview" : "/api/markdown/preview";
+      const payload = { body: source.value };
+      if (mailForm) payload.subject = mailForm.elements.subject.value;
+      const data = await markdownRequest(prefix + endpoint, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ body: source.value }),
+        body: JSON.stringify(payload),
         signal: request.signal,
       });
       if (request.signal.aborted) return;
       // Only the server's shared, sanitized Markdown renderer supplies HTML.
       preview.innerHTML = data.html;
+      if (mailForm) mailForm.querySelector("[data-mail-subject-preview]").textContent = "Objet de l’aperçu : " + data.subject;
       if (!data.html.trim()) preview.textContent = "Aucun contenu à prévisualiser.";
     } catch (error) {
       if (!request.signal.aborted) preview.textContent = error.message;

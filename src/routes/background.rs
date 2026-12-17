@@ -1,11 +1,8 @@
 use chrono::{TimeDelta, Timelike};
 use futures_util::FutureExt as _;
-use std::fmt::Write as _;
 use tracing::{error, info};
 
-use crate::{
-    AppState, database, dicton, get_current_season, news, send_notification_email, templates,
-};
+use crate::{AppState, database, dicton, get_current_season, mails, news};
 
 /// Compute the next occurrence of 5:00 AM local time strictly after `from_when`.
 ///
@@ -233,67 +230,14 @@ pub async fn weekly_morning_email_loop(state: AppState) {
         );
         tokio::time::sleep(sleep_duration).await;
 
-        // Gather data
-        let current_season = get_current_season();
-        let unimported = database::list_unimported_names(&state.db, current_season)
-            .await
-            .unwrap_or_default();
-
-        let today = chrono::Local::now().date_naive();
-        let week_end = today + chrono::Duration::days(7);
-        let upcoming = database::get_upcoming_needs_deficit(&state.db, today, week_end)
-            .await
-            .unwrap_or_default();
-
-        // Only send if there is content
-        if unimported.is_empty() && upcoming.is_empty() {
-            info!("Weekly email: nothing to report, skipping");
-            // Sleep 60s to avoid double-send on the same minute
-            tokio::time::sleep(tokio::time::Duration::from_mins(1)).await;
-            continue;
-        }
-
-        let admin_emails = database::get_admin_emails_for_weekly(&state.db)
-            .await
-            .unwrap_or_default();
-        if admin_emails.is_empty() {
-            info!("Weekly email: no admin emails configured, skipping");
-            tokio::time::sleep(tokio::time::Duration::from_mins(1)).await;
-            continue;
-        }
-
-        // Build email body
-        let mut body =
-            String::from("<p>Bonjour,</p>\n<p>Voici le récapitulatif du lundi matin :</p>\n");
-
-        if !unimported.is_empty() {
-            body.push_str("<h3>Adhésions à importer</h3>\n<ul>\n");
-            for (first_name, last_name, source) in &unimported {
-                writeln!(
-                    body,
-                    "<li>{} {} <em>({})</em></li>",
-                    templates::escape_html_public(first_name),
-                    templates::escape_html_public(last_name),
-                    templates::escape_html_public(source),
-                )
-                .expect("writing to a String cannot fail");
+        match mails::summaries::weekly(&state).await {
+            Ok(Some((addresses, values))) => {
+                mails::notify(&state, "weekly_digest", &addresses, &values).await;
+                info!("Weekly email: sent to {} admins", addresses.len());
             }
-            body.push_str("</ul>\n");
+            Ok(None) => info!("Weekly email: nothing to report, skipping"),
+            Err(error) => error!("Weekly email: cannot prepare summary: {error}"),
         }
-
-        if !upcoming.is_empty() {
-            body.push_str("<h3>Semaine à venir</h3>\n");
-            body.push_str(&templates::render_upcoming_week_email(&upcoming));
-        }
-
-        body.push_str(&crate::email_signature(&state.config.entity_name));
-
-        let subject = format!(
-            "{} — Récapitulatif du lundi matin",
-            state.config.entity_name
-        );
-        send_notification_email(&state, &admin_emails, &subject, &body).await;
-        info!("Weekly email: sent to {} admins", admin_emails.len());
 
         // Sleep 60s to avoid double-send on the same minute
         tokio::time::sleep(tokio::time::Duration::from_mins(1)).await;

@@ -12,6 +12,7 @@ use tracing::info;
 pub mod auto_import;
 pub mod calendar_feed;
 pub mod email_change;
+pub mod mails;
 pub mod manual_import;
 pub mod meteo;
 pub mod planning;
@@ -2307,7 +2308,7 @@ pub async fn list_unimported_names(
 ) -> Result<Vec<(String, String, String)>> {
     let rows = sqlx::query(
         r"
-        SELECT beneficiary_first_name AS first_name, beneficiary_last_name AS last_name, 'HelloAsso' AS source
+        SELECT COALESCE(beneficiary_first_name, '') AS first_name, COALESCE(beneficiary_last_name, '') AS last_name, 'HelloAsso' AS source
         FROM memberships m
         WHERE (m.item_type IS NULL OR m.item_type NOT IN ('Registration', 'SeasonPass', 'Donation'))
         AND NOT EXISTS (
@@ -2580,8 +2581,12 @@ pub async fn has_upcoming_presence(pool: &PgPool, staff_id: uuid::Uuid) -> Resul
 
 /// Tables in dependency order (parents first). Used for COPY data output.
 const TABLES_PARENT_FIRST: &[&str] = &[
+    "mail_templates",
+    "membership_mail_deliveries",
     "users",
     "staff",
+    "mail_resends",
+    "mail_resend_deliveries",
     "season_pass_campaigns",
     "season_passes",
     "calendar_subscriptions",
@@ -2608,6 +2613,10 @@ const TABLES_PARENT_FIRST: &[&str] = &[
 
 /// Tables in reverse dependency order (children first). Used for TRUNCATE.
 const TABLES_CHILD_FIRST: &[&str] = &[
+    "mail_resend_deliveries",
+    "mail_resends",
+    "membership_mail_deliveries",
+    "mail_templates",
     "season_passes",
     "season_pass_campaigns",
     "meteo",

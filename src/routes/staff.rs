@@ -13,7 +13,7 @@ use tracing::error;
 use crate::{
     AppState,
     auth::{RequireAdmin, RequireGod, RequireStaff},
-    database, get_current_season, get_prefix, send_notification_email, templates,
+    database, get_current_season, get_prefix, mails, templates,
 };
 
 pub async fn list_staff(
@@ -514,26 +514,11 @@ pub async fn toggle_role(
                             let chief_emails: Vec<String> =
                                 chiefs.iter().map(|c| c.email.clone()).collect();
                             if !chief_emails.is_empty() {
-                                let subject = format!(
-                                    "{} — {} demande à rejoindre {}",
-                                    state_clone.config.entity_name, staff_name, pole_name
-                                );
-                                let html_body = format!(
-                                    r"<p>Bonjour,</p>
-<p><strong>{staff}</strong> souhaite rejoindre le pôle <strong>{pole}</strong> et attend votre validation.</p>
-<p>Connectez-vous à PowPow pour valider ou refuser cette demande.</p>
-{sig}",
-                                    staff = templates::escape_html_public(&staff_name),
-                                    pole = templates::escape_html_public(&pole_name),
-                                    sig = crate::email_signature(&state_clone.config.entity_name),
-                                );
-                                send_notification_email(
-                                    &state_clone,
-                                    &chief_emails,
-                                    &subject,
-                                    &html_body,
-                                )
-                                .await;
+                                let values = mails::Values::new(&state_clone, "")
+                                    .with("staff_name", staff_name)
+                                    .with("pole", pole_name);
+                                mails::notify(&state_clone, "pole_request", &chief_emails, &values)
+                                    .await;
                             }
                         });
                     }
@@ -628,68 +613,23 @@ pub async fn toggle_role(
                         .flatten()
                         .map_or_else(|| "pôle inconnu".to_string(), |a| a.name);
 
-                    // Notification: role validated
+                    let values =
+                        mails::Values::new(&state_clone, &staff.first_name).with("pole", pole_name);
                     if validated == Some(true) {
-                        let subject = format!(
-                            "{} — Votre rôle dans {} a été validé",
-                            state_clone.config.entity_name, pole_name
-                        );
-                        let html_body = format!(
-                            r"<p>Bonjour {},</p>
-<p>Votre demande pour rejoindre le pôle <strong>{}</strong> a été validée. Vous pouvez dès maintenant vous inscrire aux créneaux sur le calendrier.</p>
-{}",
-                            staff.first_name,
-                            pole_name,
-                            crate::email_signature(&state_clone.config.entity_name),
-                        );
-                        send_notification_email(
-                            &state_clone,
-                            std::slice::from_ref(&staff.email),
-                            &subject,
-                            &html_body,
-                        )
-                        .await;
+                        mails::notify_person(&state_clone, "pole_validated", &staff, &values).await;
                     }
 
                     // Notification: chief status changed
                     if let Some(is_chief) = chief {
-                        let (subject, html_body) = if is_chief {
-                            (
-                                format!(
-                                    "{} — Vous êtes maintenant chef de {}",
-                                    state_clone.config.entity_name, pole_name
-                                ),
-                                format!(
-                                    r"<p>Bonjour {},</p>
-<p>Vous avez été nommé(e) <strong>chef</strong> du pôle <strong>{}</strong>.</p>
-<p>Vous recevrez désormais les notifications liées à ce pôle.</p>
-{}",
-                                    staff.first_name,
-                                    pole_name,
-                                    crate::email_signature(&state_clone.config.entity_name),
-                                ),
-                            )
-                        } else {
-                            (
-                                format!(
-                                    "{} — Vous n'êtes plus chef de {}",
-                                    state_clone.config.entity_name, pole_name
-                                ),
-                                format!(
-                                    r"<p>Bonjour {},</p>
-<p>Vous n'êtes plus chef du pôle <strong>{}</strong>.</p>
-{}",
-                                    staff.first_name,
-                                    pole_name,
-                                    crate::email_signature(&state_clone.config.entity_name),
-                                ),
-                            )
-                        };
-                        send_notification_email(
+                        mails::notify_person(
                             &state_clone,
-                            std::slice::from_ref(&staff.email),
-                            &subject,
-                            &html_body,
+                            if is_chief {
+                                "chief_granted"
+                            } else {
+                                "chief_removed"
+                            },
+                            &staff,
+                            &values,
                         )
                         .await;
                     }

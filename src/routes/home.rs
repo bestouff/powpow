@@ -8,8 +8,8 @@ use axum_extra::extract::cookie::SignedCookieJar;
 use tracing::{error, info, warn};
 
 use crate::{
-    AppState, database, dicton, email_signature, get_current_season, get_prefix,
-    models::ContentMap, templates,
+    AppState, database, dicton, get_current_season, get_prefix, mails, models::ContentMap,
+    templates,
 };
 
 /// Resolve the caller from the session cookie, if any.
@@ -243,13 +243,6 @@ pub async fn contact_submit(
         );
     }
 
-    // Build the HTML email body
-    let entity = &state.config.entity_name;
-    let sig = email_signature(entity);
-    let html_body = contact_body(name, email, subject, message, &sig);
-
-    let full_subject = format!("[Contact {entity}] {subject}");
-
     info!(
         "Sending contact email from {} <{}> to {}",
         name, email, state.config.entity_email
@@ -260,8 +253,8 @@ pub async fn contact_submit(
         name,
         email,
         &state.config.entity_email.clone(),
-        &full_subject,
-        &html_body,
+        subject,
+        message,
     )
     .await
     {
@@ -277,15 +270,9 @@ pub async fn contact_submit(
     (StatusCode::OK, Json(serde_json::json!({"ok": true})))
 }
 
-fn contact_body(name: &str, email: &str, subject: &str, message: &str, signature: &str) -> String {
+fn contact_message(message: &str) -> String {
     maud::html! {
-        h3 { "Message via le formulaire de contact" }
-        p { strong { "De : " } (name) " <" (email) ">" }
-        p { strong { "Objet : " } (subject) }
-        hr;
-        div { @for line in message.lines() { (line) br; } }
-        hr;
-        (maud::PreEscaped(signature))
+        p { @for line in message.lines() { (line) br; } }
     }
     .into_string()
 }
@@ -297,16 +284,23 @@ async fn send_contact_email(
     sender_email: &str,
     to_addr: &str,
     subject: &str,
-    html_body: &str,
+    message: &str,
 ) -> anyhow::Result<()> {
     let reply_to =
         lettre::message::Mailbox::new(Some(sender_name.to_string()), sender_email.parse()?);
+    let values = mails::Values::new(state, &state.config.entity_name)
+        .with("sender_name", sender_name)
+        .with("sender_email", sender_email)
+        .with("contact_subject", subject)
+        .with("message", contact_message(message));
+    let template = database::mails::get(&state.db, "contact").await?;
+    let mail = mails::render(&template, &values, &state.config.public_base_url)?;
     crate::personal_email::send_with_reply(
         state,
         to_addr,
         &state.config.entity_name,
-        subject,
-        html_body.to_string(),
+        &mail.subject,
+        mail.html,
         Some(reply_to),
     )
     .await
@@ -320,7 +314,7 @@ mod contact_tests {
             "a@b.org\r\nBcc: other@example.org"
         ));
         let attack = "<img src=x onerror=alert(1)>";
-        let body = super::contact_body(attack, "a@b.org", attack, attack, "");
+        let body = super::contact_message(attack);
         assert!(!body.contains("<img"));
         assert!(body.contains("&lt;img"));
     }
