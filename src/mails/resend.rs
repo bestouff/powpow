@@ -182,7 +182,7 @@ pub async fn save_and_queue(
             membership_staff: target.membership_staff,
         });
     }
-    resends::save_and_queue(&state.db, template, staff, id, &messages, skipped).await
+    resends::save_and_queue(&state.db, template, staff, id, &messages, skipped, None).await
 }
 
 pub async fn deliver_one(state: &AppState) -> Result<bool> {

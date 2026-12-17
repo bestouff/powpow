@@ -46,6 +46,7 @@ pub async fn edit(
                 None,
                 uuid::Uuid::new_v4(),
                 batch.as_ref(),
+                query.saved,
             )
             .into_response()
         }
@@ -59,6 +60,8 @@ pub async fn edit(
 #[derive(serde::Deserialize)]
 pub struct EditQuery {
     resend: Option<uuid::Uuid>,
+    #[serde(default)]
+    saved: bool,
 }
 
 #[derive(serde::Deserialize)]
@@ -73,6 +76,31 @@ pub enum Action {
     #[default]
     Save,
     SaveAndResend,
+    SendEveryone,
+    SendMembers,
+    SendCurrentMembers,
+    SendPlannedMembers,
+}
+
+impl Action {
+    fn audience(&self) -> Option<mails::newsletter::Audience> {
+        use mails::newsletter::Audience;
+        match self {
+            Self::SendEveryone => Some(Audience::Everyone),
+            Self::SendMembers => Some(Audience::Members),
+            Self::SendCurrentMembers => Some(Audience::CurrentMembers),
+            Self::SendPlannedMembers => Some(Audience::PlannedMembers),
+            Self::Save | Self::SaveAndResend => None,
+        }
+    }
+
+    fn available_for(&self, hook: &str) -> bool {
+        match self {
+            Self::Save => true,
+            Self::SaveAndResend => mails::resend::scope(hook).is_some(),
+            _ => hook == "newsletter",
+        }
+    }
 }
 
 #[derive(serde::Deserialize)]
@@ -101,17 +129,18 @@ pub async fn save(
         subject: form.draft.subject,
         body: form.draft.body,
     };
-    if form.action == Action::SaveAndResend
-        && (form.resend_id.is_none() || mails::resend::scope(&template.hook).is_none())
+    if !form.action.available_for(&template.hook)
+        || (form.action != Action::Save && form.resend_id.is_none())
     {
         return (
             StatusCode::BAD_REQUEST,
             templates::mails::edit(
                 &prefix,
                 &template,
-                Some("Réenvoi indisponible pour ce formulaire. Rechargez la page."),
+                Some("Envoi indisponible pour ce formulaire. Rechargez la page."),
                 resend_id,
                 None,
+                false,
             ),
         )
             .into_response();
@@ -129,19 +158,24 @@ pub async fn save(
                 Some(&error.to_string()),
                 resend_id,
                 None,
+                false,
             ),
         )
             .into_response();
     }
-    let result = if form.action == Action::SaveAndResend {
+    let result = if let Some(audience) = form.action.audience() {
+        mails::newsletter::save_and_queue(&state, &template, &staff, resend_id, audience).await
+    } else if form.action == Action::SaveAndResend {
         mails::resend::save_and_queue(&state, &template, &staff, resend_id).await
     } else {
         database::mails::save(&state.db, &template, &staff).await
     };
     match result {
         Ok(()) => {
-            let location = if form.action == Action::SaveAndResend {
+            let location = if form.action != Action::Save {
                 format!("{prefix}/mails/{}?resend={resend_id}", template.hook)
+            } else if template.hook == "newsletter" {
+                format!("{prefix}/mails/newsletter?saved=true")
             } else {
                 format!("{prefix}/mails")
             };
@@ -157,6 +191,7 @@ pub async fn save(
                     Some("Enregistrement impossible. Réessayez."),
                     resend_id,
                     None,
+                    false,
                 ),
             )
                 .into_response()

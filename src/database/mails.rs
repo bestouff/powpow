@@ -2,6 +2,7 @@ use crate::mails::Template;
 use anyhow::Result;
 use sqlx::PgPool;
 
+pub mod newsletter;
 pub mod resends;
 
 pub async fn get(pool: &PgPool, hook: &str) -> Result<Template> {

@@ -3,7 +3,7 @@ use sqlx::{PgConnection, PgPool};
 use uuid::Uuid;
 
 use crate::{
-    mails::{Template, resend::Message},
+    mails::{Template, newsletter::Audience, resend::Message},
     models::Staff,
 };
 
@@ -93,11 +93,12 @@ pub struct Status {
     pub total: i64,
     pub sent: i64,
     pub retrying: i64,
+    pub audience: Option<Audience>,
 }
 
 pub async fn status(pool: &PgPool, hook: &str, id: Uuid) -> Result<Option<Status>> {
     Ok(sqlx::query_as(
-        "SELECT r.id, r.created_at, r.skipped, COUNT(d.id) AS total,
+        "SELECT r.id, r.created_at, r.skipped, r.audience, COUNT(d.id) AS total,
                 COUNT(d.id) FILTER (WHERE d.sent_at IS NOT NULL) AS sent,
                 COUNT(d.id) FILTER (WHERE d.sent_at IS NULL AND d.attempts > 0) AS retrying
          FROM mail_resends r LEFT JOIN mail_resend_deliveries d ON d.resend_id = r.id
@@ -118,10 +119,11 @@ pub async fn save_and_queue(
     id: Uuid,
     messages: &[Message],
     skipped: i32,
+    audience: Option<Audience>,
 ) -> Result<()> {
     let mut tx = pool.begin().await?;
-    let inserted = sqlx::query("INSERT INTO mail_resends (id, hook, requested_by, skipped) VALUES ($1, $2, $3, $4) ON CONFLICT (id) DO NOTHING")
-        .bind(id).bind(&template.hook).bind(staff.id).bind(skipped).execute(&mut *tx).await?.rows_affected();
+    let inserted = sqlx::query("INSERT INTO mail_resends (id, hook, requested_by, skipped, audience) VALUES ($1, $2, $3, $4, $5) ON CONFLICT (id) DO NOTHING")
+        .bind(id).bind(&template.hook).bind(staff.id).bind(skipped).bind(audience).execute(&mut *tx).await?.rows_affected();
     if inserted == 0 {
         let matches: bool = sqlx::query_scalar("SELECT COALESCE(hook = $2 AND requested_by = $3, false) FROM mail_resends WHERE id = $1")
             .bind(id).bind(&template.hook).bind(staff.id).fetch_one(&mut *tx).await?;
@@ -148,9 +150,25 @@ pub async fn save_and_queue(
             ).bind(person).bind(season).execute(&mut *tx).await?;
         }
     }
-    sqlx::query("INSERT INTO audit (staff_id, staff_name, operation, detail) VALUES ($1, $2, 'Réenvoi emails', $3)")
-        .bind(staff.id).bind(format!("{} {}", staff.first_name, staff.last_name))
-        .bind(format!("hook={} batch={id} emails={} ignorés={skipped}", template.hook, messages.len())).execute(&mut *tx).await?;
+    let operation = if audience.is_some() {
+        "Envoi newsletter"
+    } else {
+        "Réenvoi emails"
+    };
+    sqlx::query(
+        "INSERT INTO audit (staff_id, staff_name, operation, detail) VALUES ($1, $2, $4, $3)",
+    )
+    .bind(staff.id)
+    .bind(format!("{} {}", staff.first_name, staff.last_name))
+    .bind(format!(
+        "hook={} batch={id} emails={} ignorés={skipped} audience={}",
+        template.hook,
+        messages.len(),
+        audience.map_or("", Audience::label)
+    ))
+    .bind(operation)
+    .execute(&mut *tx)
+    .await?;
     tx.commit().await?;
     Ok(())
 }

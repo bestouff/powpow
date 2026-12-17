@@ -7,6 +7,7 @@ use std::collections::BTreeMap;
 use crate::{AppState, database, models::Staff};
 
 pub mod membership;
+pub mod newsletter;
 pub mod resend;
 pub mod summaries;
 
@@ -30,6 +31,14 @@ pub const COMMON: &[(&str, &str)] = &[
 ];
 
 pub const HOOKS: &[Hook] = &[
+    Hook {
+        id: "newsletter",
+        label: "Newsletter générique",
+        description: "Un email ponctuel : rédigez votre message, puis choisissez à qui l’envoyer une seule fois.",
+        variables: &[],
+        blocks: &[],
+        required: &[],
+    },
     Hook {
         id: "login",
         label: "Connexion",

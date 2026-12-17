@@ -1,6 +1,6 @@
 use super::*;
 
-async fn admin(state: &AppState) -> anyhow::Result<(models::Staff, String)> {
+pub(super) async fn admin(state: &AppState) -> anyhow::Result<(models::Staff, String)> {
     let (person, cookie) = member(state, "resend-admin@example.org").await?;
     sqlx::query("UPDATE staff SET is_admin = true WHERE id = $1")
         .bind(person.id)
@@ -14,7 +14,7 @@ async fn admin(state: &AppState) -> anyhow::Result<(models::Staff, String)> {
     ))
 }
 
-async fn submit(
+pub(super) async fn submit(
     app: &Router,
     cookie: Option<&str>,
     hook: &str,
