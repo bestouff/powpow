@@ -3,6 +3,14 @@
 Génère, depuis le plan 3D (`/plan/`), tout ce qu'utilise le mini-plan de la page d'accueil.
 À relancer seulement si les tracés du jeu changent.
 
+Pour actualiser les tracés depuis OpenStreetMap, installer `pyproj`, puis lancer
+`python3 tools/trail-map/update_pistes.py`. Le script conserve les noms, les
+dimensions de jeu et les sorties communes des parcours. Il actualise les
+coordonnées Lambert-93 dans `plan/assets/pistes.json` et y indique les versions
+des chemins OSM. `--source /chemin/extraction.json` permet de réutiliser une
+extraction JSON de l’API OSM. Vérifier les modifications, actualiser la date dans
+`plan/credits.html`, puis régénérer les trois fichiers du mini-plan ci-dessous.
+
 Depuis la racine du dépôt :
 
 1. Installer les dépendances : `python3 -m pip install playwright Pillow`, puis
