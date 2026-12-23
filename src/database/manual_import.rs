@@ -509,6 +509,7 @@ mod tests {
             ).execute(&pool).await?;
              sqlx::raw_sql(include_str!("../../migrations/043_auto_import_reviews.sql")).execute(&pool).await?;
              sqlx::raw_sql(include_str!("../../migrations/060_cash_payment_type.sql")).execute(&pool).await?;
+             sqlx::raw_sql(include_str!("../../migrations/061_cash_other_to_gift.sql")).execute(&pool).await?;
             let admin = sqlx::query_as::<_, crate::models::Staff>("INSERT INTO staff (first_name, last_name, email, is_admin) VALUES ('Admin', 'Tester', 'admin@example.org', true) RETURNING *").fetch_one(&pool).await?;
             let child = sqlx::query_as::<_, crate::models::Staff>("INSERT INTO staff (first_name,last_name,email,phone,comment,is_admin,is_god) VALUES ('Anne Celine','Thiery','family@example.org','0612345678','Keep this note',true,true) RETURNING *").fetch_one(&pool).await?;
             let mother = sqlx::query_as::<_, crate::models::Staff>("INSERT INTO staff (first_name,last_name,email,phone,comment) VALUES ('Anneceline','Thiery','family@example.org','0612345678','Mother note') RETURNING *").fetch_one(&pool).await?;

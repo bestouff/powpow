@@ -314,6 +314,7 @@ mod tests {
                 .execute(&pool).await?;
              sqlx::raw_sql(include_str!("../../migrations/043_auto_import_reviews.sql")).execute(&pool).await?;
              sqlx::raw_sql(include_str!("../../migrations/060_cash_payment_type.sql")).execute(&pool).await?;
+             sqlx::raw_sql(include_str!("../../migrations/061_cash_other_to_gift.sql")).execute(&pool).await?;
             let alice = Uuid::new_v4();
             sqlx::query("INSERT INTO staff VALUES ($1, 'Alice', 'Martin', 'canonical@example.org', '0612345678', 'Admin note', true)")
                 .bind(alice).execute(&pool).await?;

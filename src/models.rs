@@ -528,9 +528,6 @@ pub enum CashPaymentType {
     Membership,
     Gift,
     SeasonPass,
-    /// Historical non-membership payment with no recorded purpose.
-    #[serde(skip_deserializing)]
-    Other,
 }
 
 impl CashPaymentType {
@@ -539,7 +536,6 @@ impl CashPaymentType {
             Self::Membership => "Adhésion",
             Self::Gift => "Don",
             Self::SeasonPass => "Forfait saison",
-            Self::Other => "Autre",
         }
     }
 }

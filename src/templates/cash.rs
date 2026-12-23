@@ -74,7 +74,6 @@ pub fn cash_list(
                                         CashPaymentType::Membership => "is-primary",
                                         CashPaymentType::Gift => "is-info",
                                         CashPaymentType::SeasonPass => "is-link",
-                                        CashPaymentType::Other => "is-light",
                                     };
                                     @let (method_label, method_icon) = if cash.payment_method == "check" { ("Chèque", "fa-money-check") } else { ("Espèces", "fa-coins") };
                                     @let season_tag_class = if season == i32::from(current_season) { "is-primary" } else { "is-light" };

@@ -2824,24 +2824,30 @@ fn restore_copy_header(header: &str) -> String {
 }
 
 fn restore_copy_data(header: &str, rows: &[&str]) -> Result<Vec<u8>> {
-    let legacy_type = header.strip_prefix("COPY cash (").and_then(|columns| {
+    let cash_type_column = header.strip_prefix("COPY cash (").and_then(|columns| {
         columns
             .split(')')
             .next()?
             .split(',')
-            .position(|column| column.trim() == "\"is_membership\"")
+            .enumerate()
+            .find_map(|(index, column)| match column.trim() {
+                "\"is_membership\"" => Some((index, true)),
+                "\"payment_type\"" => Some((index, false)),
+                _ => None,
+            })
     });
     let mut buf = Vec::new();
     for row in rows {
-        if let Some(index) = legacy_type {
+        if let Some((index, is_legacy_flag)) = cash_type_column {
             let mut fields: Vec<_> = row.split('\t').collect();
             let field = fields
                 .get_mut(index)
-                .ok_or_else(|| anyhow::anyhow!("Missing cash membership flag in backup"))?;
-            *field = match *field {
-                "t" => "membership",
-                "f" => "other",
-                value => anyhow::bail!("Invalid cash membership flag in backup: {value}"),
+                .ok_or_else(|| anyhow::anyhow!("Missing cash payment type in backup"))?;
+            *field = match (is_legacy_flag, *field) {
+                (true, "t") => "membership",
+                (true, "f") | (false, "other") => "gift",
+                (true, value) => anyhow::bail!("Invalid cash membership flag in backup: {value}"),
+                (false, value) => value,
             };
             buf.extend_from_slice(fields.join("\t").as_bytes());
         } else {

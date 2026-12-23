@@ -20,31 +20,43 @@ async fn cash_categories_preserve_legacy_payments_and_backups(pool: PgPool) -> R
     ).fetch_one(&pool).await?;
     link_cash_to_staff(&pool, membership, person.id, crate::get_current_season()).await?;
     let legacy_backup = backup_all_tables(&pool).await?;
+    sqlx::migrate::Migrator::with_migrations(
+        sqlx::migrate!("./migrations")
+            .iter()
+            .filter(|migration| migration.version <= 60)
+            .cloned()
+            .collect(),
+    )
+    .run(&pool)
+    .await?;
+    let categorized_backup = backup_all_tables(&pool).await?;
     run_migrations(&pool).await?;
     let migrated = get_all_cash_payments(&pool).await?;
     let member = migrated.iter().find(|cash| cash.id == membership).unwrap();
     assert_eq!(member.payment_type, CashPaymentType::Membership);
     assert_eq!(member.first_name, "t");
-    let unknown = migrated
+    let gift = migrated
         .iter()
         .find(|cash| cash.id == other)
         .unwrap()
         .clone();
-    assert_eq!(unknown.payment_type, CashPaymentType::Other);
-    assert_eq!(unknown.first_name, "f");
-    assert_eq!(unknown.phone.as_deref(), Some("line\ttab"));
-    assert_eq!(unknown.payment_method, "check");
+    assert_eq!(gift.payment_type, CashPaymentType::Gift);
+    assert_eq!(gift.first_name, "f");
+    assert_eq!(gift.phone.as_deref(), Some("line\ttab"));
+    assert_eq!(gift.payment_method, "check");
     assert_eq!(
         get_staff_for_cash(&pool, membership).await?,
         Some(person.id)
     );
-    restore_from_sql(&pool, &legacy_backup).await?;
-    for cash in migrated {
-        let restored: Cash = sqlx::query_as("SELECT * FROM cash WHERE id = $1")
-            .bind(cash.id)
-            .fetch_one(&pool)
-            .await?;
-        assert_eq!(serde_json::to_value(restored)?, serde_json::to_value(cash)?);
+    for backup in [legacy_backup, categorized_backup] {
+        restore_from_sql(&pool, &backup).await?;
+        for cash in &migrated {
+            let restored: Cash = sqlx::query_as("SELECT * FROM cash WHERE id = $1")
+                .bind(cash.id)
+                .fetch_one(&pool)
+                .await?;
+            assert_eq!(serde_json::to_value(restored)?, serde_json::to_value(cash)?);
+        }
     }
     assert_eq!(
         get_staff_for_cash(&pool, membership).await?,
@@ -78,17 +90,20 @@ async fn cash_categories_preserve_legacy_payments_and_backups(pool: PgPool) -> R
             .await?;
     assert_eq!(restored, snapshot);
     assert_eq!(count_unimported_cash(&pool).await?, 0);
-    assert!(
-        sqlx::query("UPDATE cash SET payment_type = 'invalid' WHERE id = $1")
-            .bind(other)
-            .execute(&pool)
-            .await
-            .is_err()
-    );
-    let page =
-        crate::templates::cash_list(&[(unknown, None)], crate::get_current_season(), "/prefix")
-            .into_string();
-    assert!(page.contains(">Autre</span>"));
+    for invalid in ["other", "invalid"] {
+        assert!(
+            sqlx::query("UPDATE cash SET payment_type = $2 WHERE id = $1")
+                .bind(other)
+                .bind(invalid)
+                .execute(&pool)
+                .await
+                .is_err()
+        );
+    }
+    let page = crate::templates::cash_list(&[(gift, None)], crate::get_current_season(), "/prefix")
+        .into_string();
+    assert!(page.contains(">Don</span>"));
+    assert!(!page.contains(">Autre</span>"));
     assert!(!page.contains("/cash-import/"));
     Ok(())
 }
