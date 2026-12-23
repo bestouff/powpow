@@ -501,28 +501,79 @@ function initWebcam(prefix) {
   }
 
   if (page.dataset.followLatest !== "true") return;
+  const view = page.querySelector(".webcam-view");
+  let refreshing = false;
+  let fullscreenUpdated = false;
+  function refreshPaused() {
+    return document.hidden || interacting || navigating
+      || (document.fullscreenElement && document.fullscreenElement !== view)
+      || document.activeElement?.closest(".webcam-history, .webcam-timeline");
+  }
+  function reload() {
+    navigating = true;
+    window.location.reload();
+  }
   async function refresh() {
-    // Reloading would close fullscreen; check for updates as soon as it closes.
-    if (document.hidden || document.fullscreenElement || interacting || navigating || document.activeElement?.closest(".webcam-history, .webcam-timeline")) return;
+    if (refreshing || refreshPaused()) return;
+    // Refresh the timeline and history after displaying newer frames in fullscreen.
+    if (fullscreenUpdated && document.fullscreenElement !== view) {
+      reload();
+      return;
+    }
+    refreshing = true;
     try {
       const camera = page.dataset.camera;
-      const response = await fetch(prefix + "/api/webcam/latest" + (camera ? "?camera=" + encodeURIComponent(camera) : ""), {cache: "no-store"});
+      const query = camera ? "?camera=" + encodeURIComponent(camera) : "";
+      const response = await fetch(prefix + "/api/webcam/latest" + query, {cache: "no-store"});
       if (!response.ok) return;
       const data = await response.json();
+      if (refreshPaused()) return;
       const imageChanged = data.image && data.image.filename !== page.dataset.image;
       const weatherChanged = data.weather_revision !== page.dataset.weatherRevision;
-      if (imageChanged || weatherChanged) window.location.reload();
+      if (!imageChanged && !weatherChanged) return;
+      if (!view || document.fullscreenElement !== view) {
+        reload();
+        return;
+      }
+
+      const snapshot = await fetch(prefix + "/webcam" + query, {cache: "no-store"});
+      if (!snapshot.ok) return;
+      const template = document.createElement("template");
+      template.innerHTML = await snapshot.text();
+      const updated = template.content.querySelector("#webcam-page");
+      const photo = updated?.querySelector(".webcam-photo");
+      const caption = updated?.querySelector(".webcam-caption");
+      if (!photo || !caption) return;
+      const next = new Image();
+      next.src = photo.src;
+      await next.decode();
+      if (refreshPaused()) return;
+      if (document.fullscreenElement !== view) {
+        reload();
+        return;
+      }
+
+      // Keep the fullscreen element and its button mounted while swapping the frame.
+      const currentPhoto = view.querySelector(".webcam-photo");
+      currentPhoto.src = next.src;
+      currentPhoto.width = next.naturalWidth;
+      currentPhoto.height = next.naturalHeight;
+      view.querySelector(".webcam-caption").replaceWith(caption);
+      page.dataset.image = updated.dataset.image;
+      page.dataset.weatherRevision = updated.dataset.weatherRevision;
+      fullscreenUpdated = true;
     } catch (_) {
       // Keep the last image visible through a temporary network outage.
+    } finally {
+      refreshing = false;
+      if (fullscreenUpdated && !document.fullscreenElement) refresh();
     }
   }
   window.setInterval(refresh, 60000);
   document.addEventListener("visibilitychange", function () {
     if (!document.hidden) refresh();
   });
-  document.addEventListener("fullscreenchange", function () {
-    if (!document.fullscreenElement) refresh();
-  });
+  document.addEventListener("fullscreenchange", refresh);
 }
 
 function initWebcamFullscreen(page) {
