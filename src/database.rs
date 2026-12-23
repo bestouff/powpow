@@ -1,6 +1,7 @@
 use crate::models::{
-    self, Cash, ContentBlock, ContentImage, Equipment, Membership, Need, PaymentHistoryEntry,
-    Photo, PhotoMeta, Pole, Qualification, Role, Session, Staff, StaffQualif, User,
+    self, Cash, CashPaymentType, ContentBlock, ContentImage, Equipment, Membership, Need,
+    PaymentHistoryEntry, Photo, PhotoMeta, Pole, Qualification, Role, Session, Staff, StaffQualif,
+    User,
 };
 use anyhow::Result;
 use futures_util::StreamExt;
@@ -1099,7 +1100,7 @@ pub async fn get_staff_payment_history(
             c.date AS cash_date,
             COALESCE(m.amount, c.amount) AS amount,
             m.item_type AS ha_item_type,
-            c.is_membership AS cash_is_membership,
+            c.payment_type AS cash_payment_type,
             m.beneficiary_first_name AS ha_first_name,
             m.beneficiary_last_name AS ha_last_name,
             c.first_name AS cash_first_name,
@@ -1137,12 +1138,8 @@ pub async fn get_staff_payment_history(
                 _ => "Adhésion".to_string(),
             }
         } else {
-            let is_membership: Option<bool> = row.get("cash_is_membership");
-            if is_membership.unwrap_or(true) {
-                "Adhésion".to_string()
-            } else {
-                "Don".to_string()
-            }
+            let payment_type: CashPaymentType = row.get("cash_payment_type");
+            payment_type.label().to_string()
         };
 
         let first_name = if is_helloasso {
@@ -1284,7 +1281,7 @@ pub struct NewCashPayment<'a> {
     pub phone: Option<&'a str>,
     pub date: chrono::NaiveDate,
     pub amount: i32,
-    pub is_membership: bool,
+    pub payment_type: CashPaymentType,
     pub payment_method: &'a str,
 }
 
@@ -1294,7 +1291,7 @@ pub async fn create_cash_payment(pool: &PgPool, payment: &NewCashPayment<'_>) ->
     let last_name = crate::auto_import::capitalize_words(payment.last_name);
     let cash = sqlx::query_as::<_, Cash>(
         r"
-        INSERT INTO cash (first_name, last_name, email, phone, date, amount, is_membership, payment_method)
+        INSERT INTO cash (first_name, last_name, email, phone, date, amount, payment_type, payment_method)
         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
         RETURNING *
         ",
@@ -1305,7 +1302,7 @@ pub async fn create_cash_payment(pool: &PgPool, payment: &NewCashPayment<'_>) ->
     .bind(payment.phone)
     .bind(payment.date)
     .bind(payment.amount)
-    .bind(payment.is_membership)
+    .bind(payment.payment_type)
     .bind(payment.payment_method)
     .fetch_one(pool)
     .await?;
@@ -1384,12 +1381,12 @@ pub async fn count_unimported_memberships(pool: &PgPool, current_season: i16) ->
     Ok(count)
 }
 
-/// Count cash payments not yet linked to a staff member
+/// Count cash memberships not yet linked to a staff member.
 pub async fn count_unimported_cash(pool: &PgPool) -> Result<i64> {
     let row = sqlx::query(
         r"
         SELECT COUNT(*) as count FROM cash c
-        WHERE NOT EXISTS (
+        WHERE c.payment_type = 'membership' AND NOT EXISTS (
             SELECT 1 FROM payments p WHERE p.cash_id = c.id
         )
         ",
@@ -2326,7 +2323,7 @@ pub async fn list_unimported_names(
         UNION ALL
         SELECT first_name, last_name, 'Espèces/Chèque' AS source
         FROM cash c
-        WHERE NOT EXISTS (
+        WHERE c.payment_type = 'membership' AND NOT EXISTS (
             SELECT 1 FROM payments p WHERE p.cash_id = c.id
         )
         ORDER BY last_name, first_name
@@ -2755,7 +2752,8 @@ async fn restore_inner(conn: &mut sqlx::PgConnection, sql: &str) -> Result<()> {
         // Handle COPY ... FROM stdin blocks
         if line.to_uppercase().starts_with("COPY") && line.to_lowercase().ends_with("from stdin;") {
             // Extract the COPY header (without the trailing semicolon for copy_in_raw)
-            let copy_header = restore_copy_header(line.trim_end_matches(';'));
+            let original_header = line.trim_end_matches(';');
+            let copy_header = restore_copy_header(original_header);
 
             // Collect data lines until we hit the \. terminator
             let mut data_lines = Vec::new();
@@ -2770,11 +2768,7 @@ async fn restore_inner(conn: &mut sqlx::PgConnection, sql: &str) -> Result<()> {
             }
 
             // Build all data into a single buffer
-            let mut buf = Vec::new();
-            for row in &data_lines {
-                buf.extend_from_slice(row.as_bytes());
-                buf.push(b'\n');
-            }
+            let buf = restore_copy_data(original_header, &data_lines)?;
 
             // Stream the data into the COPY command
             let mut copy_in = conn.copy_in_raw(&copy_header).await?;
@@ -2816,15 +2810,46 @@ async fn restore_inner(conn: &mut sqlx::PgConnection, sql: &str) -> Result<()> {
     Ok(())
 }
 
-/// Translate schema identifiers in pre-052 backups without touching COPY data.
+/// Translate schema identifiers from older backups.
 fn restore_copy_header(header: &str) -> String {
     if let Some(columns) = header.strip_prefix("COPY ateliers (") {
         format!("COPY poles ({columns}")
     } else if header.starts_with("COPY roles (") || header.starts_with("COPY needs (") {
         header.replace("\"atelier\"", "\"pole\"")
+    } else if header.starts_with("COPY cash (") {
+        header.replace("\"is_membership\"", "\"payment_type\"")
     } else {
         header.to_string()
     }
+}
+
+fn restore_copy_data(header: &str, rows: &[&str]) -> Result<Vec<u8>> {
+    let legacy_type = header.strip_prefix("COPY cash (").and_then(|columns| {
+        columns
+            .split(')')
+            .next()?
+            .split(',')
+            .position(|column| column.trim() == "\"is_membership\"")
+    });
+    let mut buf = Vec::new();
+    for row in rows {
+        if let Some(index) = legacy_type {
+            let mut fields: Vec<_> = row.split('\t').collect();
+            let field = fields
+                .get_mut(index)
+                .ok_or_else(|| anyhow::anyhow!("Missing cash membership flag in backup"))?;
+            *field = match *field {
+                "t" => "membership",
+                "f" => "other",
+                value => anyhow::bail!("Invalid cash membership flag in backup: {value}"),
+            };
+            buf.extend_from_slice(fields.join("\t").as_bytes());
+        } else {
+            buf.extend_from_slice(row.as_bytes());
+        }
+        buf.push(b'\n');
+    }
+    Ok(buf)
 }
 
 // Photo functions

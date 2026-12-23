@@ -404,7 +404,7 @@ async fn mail_resends_follow_current_roles_and_admin_preferences(
     database::add_role(&state.db, pending.id, poles[0], false).await?;
     // Incomplete online identities must not block the entire weekly recap.
     sqlx::query("INSERT INTO memberships (helloasso_item_id, helloasso_order_id, item_type, source_state, amount, order_date) VALUES (401, 401, 'Membership', 'Processed', 2000, now())").execute(&state.db).await?;
-    let unlinked: uuid::Uuid = sqlx::query_scalar("INSERT INTO cash (first_name, last_name, date, amount, is_membership) VALUES ('Ambigu', 'Exemple', current_date, 20, true) RETURNING id").fetch_one(&state.db).await?;
+    let unlinked: uuid::Uuid = sqlx::query_scalar("INSERT INTO cash (first_name, last_name, date, amount, payment_type) VALUES ('Ambigu', 'Exemple', current_date, 20, 'membership') RETURNING id").fetch_one(&state.db).await?;
     sqlx::query(
         "INSERT INTO auto_import_reviews (cash_id, reason) VALUES ($1, 'Identité <à vérifier>')",
     )

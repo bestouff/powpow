@@ -198,7 +198,7 @@ async fn person(
 ) -> anyhow::Result<uuid::Uuid> {
     let id: uuid::Uuid = sqlx::query_scalar("INSERT INTO staff (email, first_name, last_name, comment) VALUES ($1, $2, 'Martin', '') RETURNING id").bind(email).bind(first).fetch_one(&state.db).await?;
     if let Some(season) = season {
-        let cash: uuid::Uuid = sqlx::query_scalar("INSERT INTO cash (email, first_name, last_name, date, amount, is_membership) VALUES ($1, $2, 'Martin', make_date($3::int - 1, 6, 1), 20, true) RETURNING id").bind(email).bind(first).bind(i32::from(season)).fetch_one(&state.db).await?;
+        let cash: uuid::Uuid = sqlx::query_scalar("INSERT INTO cash (email, first_name, last_name, date, amount, payment_type) VALUES ($1, $2, 'Martin', make_date($3::int - 1, 6, 1), 20, 'membership') RETURNING id").bind(email).bind(first).bind(i32::from(season)).fetch_one(&state.db).await?;
         sqlx::query("INSERT INTO payments (staff, season, cash_id) VALUES ($1, $2, $3)")
             .bind(id)
             .bind(season)
@@ -244,12 +244,12 @@ async fn newsletter_audiences_include_nonvolunteer_contacts_and_filter_membershi
     }
     // Current members need a presence, not merely a role.
     database::add_role(&state.db, current, pole, true).await?;
-    for (email, member, years_ago) in [
-        ("cash@example.org", true, 0),
-        ("old-cash@example.org", true, 1),
-        ("cash-purchase@example.org", false, 0),
+    for (email, payment_type, years_ago) in [
+        ("cash@example.org", "membership", 0),
+        ("old-cash@example.org", "membership", 1),
+        ("cash-purchase@example.org", "gift", 0),
     ] {
-        sqlx::query("INSERT INTO cash (email, first_name, last_name, date, amount, is_membership) VALUES ($1, 'Cash', 'Contact', make_date($2::int - 1, 6, 1), 20, $3)").bind(email).bind(i32::from(season) - years_ago).bind(member).execute(&state.db).await?;
+        sqlx::query("INSERT INTO cash (email, first_name, last_name, date, amount, payment_type) VALUES ($1, 'Cash', 'Contact', make_date($2::int - 1, 6, 1), 20, $3)").bind(email).bind(i32::from(season) - years_ago).bind(payment_type).execute(&state.db).await?;
     }
     sqlx::query("INSERT INTO users (email, first_name, last_name) VALUES ('payer@example.org', 'Payer', 'Contact'), ('family@example.org', 'Alice', 'Martin')").execute(&state.db).await?;
     for (id, email, kind, status, date, amount) in [

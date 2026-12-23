@@ -7,7 +7,10 @@ use maud::html;
 use serde::Deserialize;
 use tracing::error;
 
-use crate::{AppState, auth::RequireCashier, database, get_current_season, get_prefix, templates};
+use crate::{
+    AppState, auth::RequireCashier, database, get_current_season, get_prefix,
+    models::CashPaymentType, templates,
+};
 
 pub async fn list_cash(
     RequireCashier(_staff): RequireCashier,
@@ -57,8 +60,7 @@ pub struct CreateCashForm {
     phone: Option<String>,
     date: String,
     amount: i32,
-    #[serde(default)]
-    is_membership: Option<String>,
+    payment_type: CashPaymentType,
     payment_method: String,
 }
 
@@ -83,7 +85,6 @@ pub async fn create_cash(
 
     let email = form.email.as_deref().filter(|e| !e.is_empty());
     let phone = form.phone.as_deref().filter(|p| !p.is_empty());
-    let is_membership = form.is_membership.is_some();
 
     match database::create_cash_payment(
         &state.db,
@@ -94,7 +95,7 @@ pub async fn create_cash(
             phone,
             date,
             amount: form.amount,
-            is_membership,
+            payment_type: form.payment_type,
             payment_method: &form.payment_method,
         },
     )
@@ -106,10 +107,18 @@ pub async fn create_cash(
                 Some(admin.id),
                 &format!("{} {}", admin.first_name, admin.last_name),
                 "Création paiement espèces",
-                &format!("{} {} — {}€", form.first_name, form.last_name, form.amount),
+                &format!(
+                    "{} {} — {}€ — {}",
+                    form.first_name,
+                    form.last_name,
+                    form.amount,
+                    form.payment_type.label()
+                ),
             )
             .await;
-            if is_membership && let Err(e) = super::auto_import::import_pending(&state).await {
+            if form.payment_type == CashPaymentType::Membership
+                && let Err(e) = super::auto_import::import_pending(&state).await
+            {
                 error!("Cash membership auto-import failed: {e}");
             }
 

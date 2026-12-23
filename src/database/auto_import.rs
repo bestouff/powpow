@@ -62,7 +62,7 @@ pub async fn load_catalog(
                  COALESCE(c.email, ''), COALESCE(c.phone, ''), c.date::timestamptz,
                  p.staff, c.date, ''::text, 'Processed'::text, p.season, c.amount
           FROM cash c LEFT JOIN payments p ON p.cash_id = c.id
-          WHERE c.is_membership
+          WHERE c.payment_type = 'membership'
           ORDER BY date NULLS LAST, helloasso_item_id, cash_id",
     )
     .fetch_all(connection)
@@ -312,7 +312,8 @@ mod tests {
             ).execute(&pool).await?;
             sqlx::query("INSERT INTO memberships VALUES (6, 6, 'Existing', 'Pending', 'pending@example.org', NULL, NULL, now(), 'Membership')")
                 .execute(&pool).await?;
-            sqlx::raw_sql(include_str!("../../migrations/043_auto_import_reviews.sql")).execute(&pool).await?;
+             sqlx::raw_sql(include_str!("../../migrations/043_auto_import_reviews.sql")).execute(&pool).await?;
+             sqlx::raw_sql(include_str!("../../migrations/060_cash_payment_type.sql")).execute(&pool).await?;
             let alice = Uuid::new_v4();
             sqlx::query("INSERT INTO staff VALUES ($1, 'Alice', 'Martin', 'canonical@example.org', '0612345678', 'Admin note', true)")
                 .bind(alice).execute(&pool).await?;
@@ -324,8 +325,8 @@ mod tests {
                     (4, 3, 'Parent', 'Family', 'shared@example.org', NULL, NULL, now(), 'Membership'),
                     (5, 5, 'Donor', 'Donation', 'donor@example.org', NULL, NULL, now(), 'Donation');
                  INSERT INTO cash VALUES
-                    ('00000000-0000-0000-0000-000000000001', 'Alice', 'Martin', NULL, NULL, '2026-06-01', true),
-                    ('00000000-0000-0000-0000-000000000002', 'Dana', 'Newperson', NULL, NULL, current_date, true);",
+                    ('00000000-0000-0000-0000-000000000001', 'Alice', 'Martin', NULL, NULL, '2026-06-01', 'membership'),
+                    ('00000000-0000-0000-0000-000000000002', 'Dana', 'Newperson', NULL, NULL, current_date, 'membership');",
             ).execute(&pool).await?;
             sqlx::query("UPDATE memberships SET source_state = 'Processed', amount = 2000 WHERE helloasso_item_id BETWEEN 1 AND 5").execute(&pool).await?;
             sqlx::query("INSERT INTO memberships (helloasso_item_id, helloasso_order_id, beneficiary_first_name, beneficiary_last_name, email, order_date, item_type, source_state) VALUES (7, 7, 'Waiting', 'Payment', 'waiting@example.org', now(), 'Membership', 'Registered')")

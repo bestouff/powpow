@@ -19,7 +19,7 @@ pub async fn enqueue(pool: &PgPool) -> Result<()> {
          WHERE t.hook = 'membership_paid' AND (
            ((m.item_type = 'Membership' OR m.item_type IS NULL) AND m.amount > 0
             AND (m.source_state IS NULL OR m.source_state = 'Processed') AND COALESCE(m.payment_confirmed_at, m.order_date) >= t.created_at)
-           OR (c.is_membership AND c.amount > 0 AND c.date >= (t.created_at AT TIME ZONE 'Europe/Paris')::date))
+           OR (c.payment_type = 'membership' AND c.amount > 0 AND c.date >= (t.created_at AT TIME ZONE 'Europe/Paris')::date))
          ON CONFLICT (source) DO UPDATE SET payment_id = EXCLUDED.payment_id
          WHERE membership_mail_deliveries.sent_at IS NULL AND NOT membership_mail_deliveries.suppressed AND membership_mail_deliveries.payment_id <> EXCLUDED.payment_id"
     ).execute(pool).await?;
@@ -51,7 +51,7 @@ pub async fn deliver_one(state: &AppState) -> Result<bool> {
          FROM membership_mail_deliveries d JOIN payments p ON p.id = d.payment_id JOIN staff s ON s.id = p.staff
          LEFT JOIN memberships m ON m.helloasso_item_id = p.helloasso_item_id LEFT JOIN cash c ON c.id = p.cash_id
          WHERE d.sent_at IS NULL AND NOT d.suppressed AND d.next_attempt_at <= now()
-           AND ((m.amount > 0 AND (m.source_state IS NULL OR m.source_state = 'Processed')) OR (c.is_membership AND c.amount > 0))
+           AND ((m.amount > 0 AND (m.source_state IS NULL OR m.source_state = 'Processed')) OR (c.payment_type = 'membership' AND c.amount > 0))
          ORDER BY d.next_attempt_at, d.source LIMIT 1 FOR UPDATE OF d SKIP LOCKED"
     ).fetch_optional(&mut *tx).await?;
     let Some(delivery) = delivery else {

@@ -6,6 +6,7 @@ use axum::{
 };
 use tower::ServiceExt;
 
+mod cash_tests;
 mod mail_resends_tests;
 mod mails_tests;
 mod markdown_editor_tests;
@@ -1986,7 +1987,7 @@ fn state(db: PgPool) -> AppState {
 async fn member(state: &AppState, email: &str) -> anyhow::Result<(models::Staff, String)> {
     let person: models::Staff = sqlx::query_as("INSERT INTO staff (first_name, last_name, email, comment) VALUES ('Test', 'Member', $1, '') RETURNING *")
         .bind(email).fetch_one(&state.db).await?;
-    let cash: uuid::Uuid = sqlx::query_scalar("INSERT INTO cash (first_name, last_name, email, date, amount, is_membership) VALUES ('Test', 'Member', $1, current_date, 20, true) RETURNING id")
+    let cash: uuid::Uuid = sqlx::query_scalar("INSERT INTO cash (first_name, last_name, email, date, amount, payment_type) VALUES ('Test', 'Member', $1, current_date, 20, 'membership') RETURNING id")
         .bind(email).fetch_one(&state.db).await?;
     sqlx::query("INSERT INTO payments (season, staff, cash_id) VALUES ($1, $2, $3)")
         .bind(get_current_season())

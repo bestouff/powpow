@@ -521,6 +521,29 @@ impl FromRow<'_, sqlx::postgres::PgRow> for OpeningDay {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, sqlx::Type)]
+#[serde(rename_all = "snake_case")]
+#[sqlx(type_name = "text", rename_all = "snake_case")]
+pub enum CashPaymentType {
+    Membership,
+    Gift,
+    SeasonPass,
+    /// Historical non-membership payment with no recorded purpose.
+    #[serde(skip_deserializing)]
+    Other,
+}
+
+impl CashPaymentType {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Membership => "Adhésion",
+            Self::Gift => "Don",
+            Self::SeasonPass => "Forfait saison",
+            Self::Other => "Autre",
+        }
+    }
+}
+
 // Cash/check payment model
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Cash {
@@ -531,7 +554,7 @@ pub struct Cash {
     pub phone: Option<String>,
     pub date: chrono::NaiveDate,
     pub amount: i32,
-    pub is_membership: bool,
+    pub payment_type: CashPaymentType,
     pub payment_method: String,
 }
 
@@ -545,7 +568,7 @@ impl FromRow<'_, sqlx::postgres::PgRow> for Cash {
             phone: row.try_get("phone")?,
             date: row.try_get("date")?,
             amount: row.try_get("amount")?,
-            is_membership: row.try_get("is_membership")?,
+            payment_type: row.try_get("payment_type")?,
             payment_method: row.try_get("payment_method")?,
         })
     }

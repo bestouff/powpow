@@ -15,12 +15,16 @@ async fn mails_activation_suppresses_existing_payments_but_keeps_future_confirma
     .run(&pool)
     .await?;
     let state = state(pool);
-    let (person, _) = member(&state, "mail-activation@example.org").await?;
+    let person: uuid::Uuid = sqlx::query_scalar("INSERT INTO staff (first_name, last_name, email, comment) VALUES ('Test', 'Member', 'mail-activation@example.org', '') RETURNING id")
+        .fetch_one(&state.db).await?;
+    let cash: uuid::Uuid = sqlx::query_scalar("INSERT INTO cash (first_name, last_name, email, date, amount, is_membership) VALUES ('Test', 'Member', 'mail-activation@example.org', current_date, 20, true) RETURNING id")
+        .fetch_one(&state.db).await?;
+    database::link_cash_to_staff(&state.db, cash, person, get_current_season()).await?;
     for (id, status) in [(201, "Registered"), (202, "Processed")] {
         sqlx::query("INSERT INTO memberships (helloasso_item_id, helloasso_order_id, item_type, source_state, amount, order_date) VALUES ($1, $1, 'Membership', $2, 2000, now() - interval '1 month')")
             .bind(id).bind(status).execute(&state.db).await?;
         sqlx::query("INSERT INTO payments (staff, season, helloasso_item_id) VALUES ($1, $2, $3)")
-            .bind(person.id)
+            .bind(person)
             .bind(get_current_season())
             .bind(id)
             .execute(&state.db)

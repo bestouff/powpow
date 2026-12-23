@@ -36,7 +36,7 @@ pub async fn paid_members(pool: &PgPool, season: i16) -> Result<Vec<PaidMember>>
          LEFT JOIN memberships m ON m.helloasso_item_id = p.helloasso_item_id LEFT JOIN cash c ON c.id = p.cash_id
          WHERE p.season = $1 AND (
              ((m.item_type = 'Membership' OR m.item_type IS NULL) AND m.amount > 0 AND (m.source_state IS NULL OR m.source_state = 'Processed'))
-             OR (c.is_membership AND c.amount > 0))
+             OR (c.payment_type = 'membership' AND c.amount > 0))
          ORDER BY s.id, date DESC NULLS LAST, p.id"
     ).bind(season).fetch_all(pool).await?)
 }
@@ -145,7 +145,7 @@ pub async fn save_and_queue(
                  LEFT JOIN cash c ON c.id = p.cash_id
                  WHERE p.staff = $1 AND p.season = $2 AND (
                      ((m.item_type = 'Membership' OR m.item_type IS NULL) AND m.amount > 0 AND (m.source_state IS NULL OR m.source_state = 'Processed'))
-                     OR (c.is_membership AND c.amount > 0))
+                     OR (c.payment_type = 'membership' AND c.amount > 0))
                  ON CONFLICT (source) DO UPDATE SET suppressed = true WHERE membership_mail_deliveries.sent_at IS NULL"
             ).bind(person).bind(season).execute(&mut *tx).await?;
         }

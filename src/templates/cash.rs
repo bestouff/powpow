@@ -1,5 +1,5 @@
 use super::{NavKind, capitalize_words, format_phone_international, page};
-use crate::models::Cash;
+use crate::models::{Cash, CashPaymentType};
 use chrono::Datelike;
 use maud::{Markup, html};
 
@@ -14,7 +14,12 @@ pub fn cash_list(
         .iter()
         .filter(|(_, staff_id)| staff_id.is_some())
         .count();
-    let not_imported_count = total_count - imported_count;
+    let not_imported_count = cash_payments
+        .iter()
+        .filter(|(cash, staff_id)| {
+            cash.payment_type == CashPaymentType::Membership && staff_id.is_none()
+        })
+        .count();
 
     let content = html! {
         section .section {
@@ -65,7 +70,12 @@ pub fn cash_list(
                                     @let date = cash.date.format("%d/%m/%Y").to_string();
                                     @let season = cash.date.year() + i32::from(cash.date.month() >= 6);
                                     @let amount = format!("{}€", cash.amount);
-                                    @let (type_label, type_class) = if cash.is_membership { ("Adhésion", "is-primary") } else { ("Autre", "is-info") };
+                                    @let type_class = match cash.payment_type {
+                                        CashPaymentType::Membership => "is-primary",
+                                        CashPaymentType::Gift => "is-info",
+                                        CashPaymentType::SeasonPass => "is-link",
+                                        CashPaymentType::Other => "is-light",
+                                    };
                                     @let (method_label, method_icon) = if cash.payment_method == "check" { ("Chèque", "fa-money-check") } else { ("Espèces", "fa-coins") };
                                     @let season_tag_class = if season == i32::from(current_season) { "is-primary" } else { "is-light" };
                                     tr {
@@ -78,15 +88,17 @@ pub fn cash_list(
                                                 span { (method_label) }
                                             }
                                         }
-                                        td { span class={"tag " (type_class)} { (type_label) } }
+                                        td { span class={"tag " (type_class)} { (cash.payment_type.label()) } }
                                         td .has-text-right { strong .has-text-success { (amount) } }
                                         td { (date) }
                                         td { span class={"tag " (season_tag_class)} { (season) } }
                                         td {
                                             @if let Some(sid) = staff_id {
                                                 a .tag.is-success href={(p) "/person/" (sid)} { "Importé" }
-                                            } @else {
+                                            } @else if cash.payment_type == CashPaymentType::Membership {
                                                 a .tag.is-warning href={(p) "/cash-import/" (cash.id)} { "À importer" }
+                                            } @else {
+                                                span .has-text-grey { "—" }
                                             }
                                         }
                                     }
@@ -197,11 +209,16 @@ pub fn cash_form(prefix: &str) -> Markup {
                                 }
 
                                 div .field {
-                                    label .checkbox {
-                                        input type="checkbox" name="is_membership" value="true" checked;
-                                        " Adhésion (cotisation)"
+                                    label .label for="payment-type" { "Type de paiement *" }
+                                    div .control {
+                                        div .select.is-fullwidth {
+                                            select id="payment-type" name="payment_type" required {
+                                                option value="membership" selected { "Adhésion (cotisation)" }
+                                                option value="gift" { "Don" }
+                                                option value="season_pass" { "Forfait saison" }
+                                            }
+                                        }
                                     }
-                                    p .help { "Décochez si ce n'est pas une cotisation (ex: don, participation aux frais...)" }
                                 }
 
                                 div .field.mt-5 {

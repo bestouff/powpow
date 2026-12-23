@@ -444,7 +444,7 @@ async fn cash_permission_is_validated_scoped_and_revocable(pool: PgPool) -> anyh
         .status(),
         StatusCode::FORBIDDEN
     );
-    let cash: uuid::Uuid = sqlx::query_scalar("INSERT INTO cash (first_name, last_name, date, amount, is_membership) VALUES ('Manual', 'Cash', current_date, 20, true) RETURNING id").fetch_one(&state.db).await?;
+    let cash: uuid::Uuid = sqlx::query_scalar("INSERT INTO cash (first_name, last_name, date, amount, payment_type) VALUES ('Manual', 'Cash', current_date, 20, 'membership') RETURNING id").fetch_one(&state.db).await?;
     for path in [
         format!("/cash-import/{cash}"),
         format!("/api/import/staff?source=cash&id={cash}"),
@@ -479,7 +479,7 @@ async fn cash_permission_is_validated_scoped_and_revocable(pool: PgPool) -> anyh
                 .header("cookie", &cookie)
                 .header("content-type", "application/x-www-form-urlencoded")
                 .body(Body::from(format!(
-                    "first_name=Cash&last_name=Payment&date={}&amount=15&payment_method=cash",
+                    "first_name=Cash&last_name=Payment&date={}&amount=15&payment_method=cash&payment_type=gift",
                     chrono::Local::now().date_naive()
                 )))?,
         )

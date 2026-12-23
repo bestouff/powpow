@@ -116,6 +116,7 @@ See [the regeneration instructions](tools/trail-map/README.md) to update its geo
 - Webhook endpoint receives real-time notifications of new memberships
 - Membership data is matched and imported into the local staff database
 - Supports both HelloAsso online payments and manual cash/check payments
+- `/cash` classifies manual payments as memberships, gifts, or season passes
 
 ### Mailchimp integration
 

@@ -11,7 +11,7 @@ use crate::{
     manual_import::{
         Action, Candidate, Context, HistoryEntry, ImportRequest, StaffFields, matches, search_rank,
     },
-    models::{Cash, Membership},
+    models::{Cash, CashPaymentType, Membership},
 };
 
 #[derive(Debug, thiserror::Error)]
@@ -137,7 +137,7 @@ pub async fn context(connection: &mut PgConnection, source: Source) -> Result<Co
                 .fetch_optional(&mut *connection)
                 .await?
                 .ok_or(Error::NotFound)?;
-            if !cash.is_membership {
+            if cash.payment_type != CashPaymentType::Membership {
                 return Err(Error::NotMembership);
             }
             if cash.amount <= 0 {
@@ -228,7 +228,7 @@ pub async fn search(
     let rows = sqlx::query(
         r"SELECT s.id, s.first_name, s.last_name, s.email, s.phone, s.comment, s.updated_at,
             MAX(p.season) AS latest_season,
-            MAX(CASE WHEN m.item_type = 'Membership' OR (m.item_type IS NULL AND p.helloasso_item_id IS NOT NULL) OR c.is_membership THEN COALESCE(m.order_date, c.date::timestamp AT TIME ZONE 'UTC') END) AS last_membership_date,
+            MAX(CASE WHEN m.item_type = 'Membership' OR (m.item_type IS NULL AND p.helloasso_item_id IS NOT NULL) OR c.payment_type = 'membership' THEN COALESCE(m.order_date, c.date::timestamp AT TIME ZONE 'UTC') END) AS last_membership_date,
             COALESCE(BOOL_OR(p.season = $1), false) AS paid_for_season
           FROM staff s LEFT JOIN payments p ON p.staff = s.id
           LEFT JOIN memberships m ON m.helloasso_item_id = p.helloasso_item_id
@@ -246,7 +246,7 @@ pub async fn search(
                 WHEN c.payment_method = 'check' THEN 'Chèque' ELSE 'Espèces' END AS method
          FROM payments p LEFT JOIN memberships m USING (helloasso_item_id)
          LEFT JOIN cash c ON c.id = p.cash_id
-         WHERE m.item_type = 'Membership' OR (m.item_type IS NULL AND p.helloasso_item_id IS NOT NULL) OR c.is_membership
+         WHERE m.item_type = 'Membership' OR (m.item_type IS NULL AND p.helloasso_item_id IS NOT NULL) OR c.payment_type = 'membership'
          ORDER BY date DESC NULLS LAST, p.season DESC, p.id",
     )
     .fetch_all(pool)
@@ -392,7 +392,7 @@ pub async fn submit(
             COALESCE(m.beneficiary_last_name, c.last_name, '') AS last_name
          FROM payments p LEFT JOIN memberships m USING (helloasso_item_id)
          LEFT JOIN cash c ON c.id = p.cash_id
-         WHERE m.item_type = 'Membership' OR (m.item_type IS NULL AND p.helloasso_item_id IS NOT NULL) OR c.is_membership",
+         WHERE m.item_type = 'Membership' OR (m.item_type IS NULL AND p.helloasso_item_id IS NOT NULL) OR c.payment_type = 'membership'",
     ).fetch_all(&mut *tx).await?;
     let first = crate::auto_import::normalize_name(&request.fields.first_name);
     let last = crate::auto_import::normalize_name(&request.fields.last_name);
@@ -507,7 +507,8 @@ mod tests {
                  CREATE TABLE payments (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), season smallint, staff uuid REFERENCES staff(id), helloasso_item_id bigint UNIQUE REFERENCES memberships(helloasso_item_id), cash_id uuid UNIQUE REFERENCES cash(id), CHECK ((helloasso_item_id IS NOT NULL) <> (cash_id IS NOT NULL)));
                  CREATE TABLE audit (staff_id uuid, staff_name text, operation text, detail text);",
             ).execute(&pool).await?;
-            sqlx::raw_sql(include_str!("../../migrations/043_auto_import_reviews.sql")).execute(&pool).await?;
+             sqlx::raw_sql(include_str!("../../migrations/043_auto_import_reviews.sql")).execute(&pool).await?;
+             sqlx::raw_sql(include_str!("../../migrations/060_cash_payment_type.sql")).execute(&pool).await?;
             let admin = sqlx::query_as::<_, crate::models::Staff>("INSERT INTO staff (first_name, last_name, email, is_admin) VALUES ('Admin', 'Tester', 'admin@example.org', true) RETURNING *").fetch_one(&pool).await?;
             let child = sqlx::query_as::<_, crate::models::Staff>("INSERT INTO staff (first_name,last_name,email,phone,comment,is_admin,is_god) VALUES ('Anne Celine','Thiery','family@example.org','0612345678','Keep this note',true,true) RETURNING *").fetch_one(&pool).await?;
             let mother = sqlx::query_as::<_, crate::models::Staff>("INSERT INTO staff (first_name,last_name,email,phone,comment) VALUES ('Anneceline','Thiery','family@example.org','0612345678','Mother note') RETURNING *").fetch_one(&pool).await?;
@@ -517,7 +518,7 @@ mod tests {
                  (2,2,'family@example.org','Anneceline','Thiery','0612345678','family@example.org','Membership',2000,'2026-02-08 12:00:00+00','Processed'),
                  (3,3,'family@example.org','Titouan','Lakama','0612345678','family@example.org','Membership',2000,'2026-10-01 12:00:00+00','Processed'),
                  (4,4,'family@example.org','Anne Celine','Thiery','0612345678','family@example.org','Membership',2000,'2026-10-02 12:00:00+00','Processed');
-                 INSERT INTO cash (id,first_name,last_name,email,date,amount,is_membership) SELECT ('00000000-0000-0000-0000-' || lpad(n::text,12,'0'))::uuid,'Payment','Source','family@example.org','2026-10-02',20,true FROM generate_series(5,9) AS n;",
+                 INSERT INTO cash (id,first_name,last_name,email,date,amount,payment_type) SELECT ('00000000-0000-0000-0000-' || lpad(n::text,12,'0'))::uuid,'Payment','Source','family@example.org','2026-10-02',20,'membership' FROM generate_series(5,9) AS n;",
             ).execute(&pool).await?;
             sqlx::query("INSERT INTO payments (staff,season,helloasso_item_id) VALUES ($1,2026,1),($2,2026,2)").bind(child.id).bind(mother.id).execute(&pool).await?;
             let ctx = context(&mut *pool.acquire().await?, Source::HelloAsso(3)).await?;

@@ -45,7 +45,7 @@ pub async fn contacts(pool: &PgPool, audience: Audience) -> Result<Vec<Contact>>
            AND (NOT $2 OR m.order_date >= make_date($1::int - 1, 6, 1)::timestamp AT TIME ZONE 'UTC')
          UNION
          SELECT COALESCE(c.email, ''), c.first_name, c.last_name FROM cash c
-         WHERE NOT $3 AND c.is_membership AND c.amount > 0
+         WHERE NOT $3 AND c.payment_type = 'membership' AND c.amount > 0
            AND NOT EXISTS (SELECT 1 FROM payments p WHERE p.cash_id = c.id)
            AND (NOT $2 OR c.date >= make_date($1::int - 1, 6, 1))
          ORDER BY last_name, first_name, email",
